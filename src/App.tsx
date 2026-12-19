@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import { messages, type Language, type Translation } from './locales'
-import { assessments, averageFor, demoClasses, demoSubjects, scoreFor, type Assessment } from './demo-data'
+import { assessments, averageFor } from './demo-data'
+import { seed, visibleResults, calculatePercentage, demoGuardianId, type Workspace } from './workspace-data'
+import { PortalNav, StudentsPage, ParentsPage, SetupPage, AssessmentsPage, ImportsPage, AnalyticsPage, ReportsPage, NotificationsPage, ChildrenPage, local, examName, subjectName, markText, type PageProps } from './WorkspacePages'
 
 type Role = 'parent' | 'admin'
-type Subject = typeof demoSubjects[number]
 const demoPassword = 'demo-only'
 const demoId = (role: Role) => role + '-demo'
 const formatScore = (n: number) => Number(n.toFixed(1)).toString()
@@ -63,57 +64,58 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
   )
 }
 
-function Trend({ t, assessment, onSelect }: { t: Translation; assessment: Assessment; onSelect: (a: Assessment) => void }) {
-  return <section className="panel trend-panel">
-    <div className="panel-heading"><div><h2>{t.trend}</h2><p>{t.trendDescription}</p></div><span className="chart-legend"><i/> {t.average}</span></div>
-    <div className="chart">
-      <div className="chart-grid" aria-hidden="true">{[100,75,50,25,0].map(n => <div key={n}><span>{n}</span><i/></div>)}</div>
-      <div className="chart-columns">{assessments.map(a => <button className={'chart-column' + (a === assessment ? ' selected' : '')} key={a} aria-pressed={assessment === a} aria-label={t[a] + ': ' + formatScore(averageFor(a)) + '%'} onClick={() => onSelect(a)}><div className="bar-space"><div className="chart-bar" style={{height: averageFor(a) + '%'}}><span>{formatScore(averageFor(a))}</span></div></div><span className="bar-label">{t[a]}</span></button>)}</div>
-    </div>
-  </section>
-}
-function ParentDashboard({ t }: { t: Translation }) {
-  const [assessment, setAssessment] = useState<Assessment>('half')
-  const [subject, setSubject] = useState<Subject | null>(null)
-  const overall = averageFor(assessment)
-  const previous = assessments[assessments.indexOf(assessment)-1]
-  const strongest = demoSubjects.reduce((a,b) => scoreFor(a, assessment) > scoreFor(b, assessment) ? a : b)
+function ParentDashboard({db, child, t, lang}:PageProps&{child:string}) {
+  const results=visibleResults(db,child)
+  const [assessment,setAssessment]=useState('')
+  const [subject,setSubject]=useState<string|null>(null)
+  const result=results.find(r=>r.examId===assessment)??results.at(-1)
+  const exam=db.exams.find(e=>e.id===result?.examId)
+  const student=db.students.find(s=>s.id===child)
+  const l=(e:string,a:string)=>local(lang,e,a)
+  if(!result||!exam||!student)return <section className="panel empty-state">{l('No published results for this child.','இந்த குழந்தைக்கு வெளியிடப்பட்ட முடிவுகள் இல்லை.')}</section>
+  const overall=calculatePercentage(result.marks,exam.subjects)
+  const prior=results[results.indexOf(result)-1]
+  const previousExam=db.exams.find(e=>e.id===prior?.examId)
+  const comparable=previousExam&&previousExam.subjects.length===exam.subjects.length&&exam.subjects.every(s=>previousExam.subjects.some(p=>p.id===s.id))
+  const previous=prior&&previousExam&&comparable?calculatePercentage(prior.marks,previousExam.subjects):null
+  const scores=exam.subjects.map(s=>({...s,score:typeof result.marks[s.id]==='number'?Number(result.marks[s.id])/s.max*100:null}))
+  const ranked=scores.filter(s=>s.score!==null).sort((a,b)=>b.score!-a.score!)
+  const strongest=ranked[0],lowest=ranked.at(-1)
+  const selected=exam.subjects.find(s=>s.id===subject)
+  const previousSubject=previousExam?.subjects.find(s=>s.id===subject)
+  const colors=['violet','blue','amber','mint','pink']
   return <>
-    <section className="welcome-card">
-      <div className="student-profile"><span className="avatar large">A</span><div><p>{t.class}</p><h2>{t.student}</h2><span>{t.publishedLabel}</span></div></div>
-      <div className="exam-control"><label htmlFor="assessment">{t.assessmentFilter}</label><select id="assessment" value={assessment} onChange={e => setAssessment(e.target.value as Assessment)}>{assessments.map(a => <option value={a} key={a}>{t[a]}</option>)}</select></div>
-    </section>
-    <div className="metric-grid">
-      <section className="metric featured"><div><p>{t.overall}</p><strong data-testid="overall-score">{formatScore(overall)}%</strong><small className="positive">{previous ? '↑ ' + delta(overall-averageFor(previous),t) : t.baseline}</small></div><div className="score-ring" style={{background: 'conic-gradient(#b5f2ce '+overall+'%, #ffffff25 0)'}} aria-hidden="true"><span>✓</span></div></section>
-      <section className="metric"><span className="metric-icon lavender">∑</span><p>{t.total}</p><strong>{formatScore(overall*5)}<small> / 500</small></strong></section>
-      <section className="metric"><span className="metric-icon mint">★</span><p>{t.best}</p><strong className="subject-metric">{t[strongest.subject]}</strong><small>{scoreFor(strongest, assessment)}/100</small></section>
-    </div>
-    <div className="dashboard-grid">
-      <Trend t={t} assessment={assessment} onSelect={setAssessment}/>
-      <section className="panel subjects-panel"><div className="panel-heading"><div><h2>{t.subjects}</h2><p>{t.subjectHint}</p></div></div>
-        <div className="subject-list">{demoSubjects.map(s => <button key={s.subject} className={'subject-row' + (subject?.subject === s.subject ? ' chosen' : '')} aria-pressed={subject?.subject === s.subject} onClick={() => setSubject(s)}><span className={'subject-icon '+s.color}>{t[s.subject].slice(0,1)}</span><span className="subject-info"><span>{t[s.subject]}</span><span className="subject-track"><i className={s.color} style={{width: scoreFor(s,assessment)+'%'}}/></span></span><strong>{scoreFor(s,assessment)}/100</strong><span aria-hidden="true" className="chevron">›</span></button>)}</div>
-      </section>
-    </div>
-    {subject && <section className="panel detail-panel" aria-live="polite"><div className="panel-heading"><div><h2>{t[subject.subject]} {t.details}</h2><p>{t[assessment]}</p></div><button className="secondary-button" onClick={() => setSubject(null)}>{t.close}</button></div><div className="detail-grid"><div><p>{t[assessment]}</p><strong>{scoreFor(subject,assessment)}/100</strong></div>{previous && <><div><p>{t.previous}</p><strong data-testid="previous-score">{scoreFor(subject,previous)}/100</strong></div><div><p>{t.change}</p><strong className="positive">{delta(scoreFor(subject,assessment)-scoreFor(subject,previous),t)}</strong></div></>}</div></section>}
-    <div className="insight"><div className="metric-icon amber">!</div><p>{t.attention}</p></div>
+    <section className="welcome-card"><div className="student-profile"><span className="avatar large">{student.name.slice(-1)}</span><div><p>{t.classLabel} {student.grade} · {student.section}</p><h2>{student.name}</h2><span>{t.publishedLabel}</span></div></div><div className="exam-control"><label htmlFor="assessment">{t.assessmentFilter}</label><select id="assessment" value={result.examId} onChange={e=>{setAssessment(e.target.value);setSubject(null)}}>{results.map(r=><option value={r.examId} key={r.examId}>{examName(db.exams.find(e=>e.id===r.examId)!,t)}</option>)}</select></div></section>
+    <div className="metric-grid"><section className="metric featured"><div><p>{t.overall}</p><strong data-testid="overall-score">{overall===null?'—':formatScore(overall)+'%'}</strong><small className="positive">{overall!==null&&previous!==null?delta(overall-previous,t):l('No comparable result','ஒப்பிட முடிவு இல்லை')}</small></div><div className="score-ring" style={{background:'conic-gradient(#b5f2ce '+(overall??0)+'%, #ffffff25 0)'}} aria-hidden="true"><span>✓</span></div></section><section className="metric"><span className="metric-icon lavender">∑</span><p>{t.total}</p><strong>{overall===null?'—':Object.values(result.marks).reduce<number>((sum,n)=>sum+(typeof n==='number'?n:0),0)}<small> / {exam.subjects.reduce((sum,s)=>sum+s.max,0)}</small></strong></section><section className="metric"><span className="metric-icon mint">★</span><p>{t.best}</p><strong className="subject-metric">{strongest?subjectName(strongest,t):'—'}</strong><small>{strongest?markText(result.marks[strongest.id],strongest.max):'—'}</small></section></div>
+    <div className="dashboard-grid"><section className="panel trend-panel"><div className="panel-heading"><div><h2>{t.trend}</h2><p>{l('Published assessment scores (%)','வெளியிடப்பட்ட தேர்வு மதிப்பெண்கள் (%)')}</p></div></div><div className="trend-scroll"><div className="chart" style={{minWidth:Math.max(260,results.length*78)}}><div className="chart-grid" aria-hidden="true">{[100,75,50,25,0].map(n=><div key={n}><span>{n}</span><i/></div>)}</div><div className="chart-columns" style={{gridTemplateColumns:'repeat('+results.length+',minmax(0,1fr))'}}>{results.map(r=>{const ex=db.exams.find(e=>e.id===r.examId)!,v=calculatePercentage(r.marks,ex.subjects);return <button className={'chart-column'+(r.examId===result.examId?' selected':'')} key={r.examId} aria-pressed={r.examId===result.examId} aria-label={examName(ex,t)+': '+(v===null?'—':formatScore(v)+'%')} onClick={()=>{setAssessment(r.examId);setSubject(null)}}><div className="bar-space"><div className="chart-bar" style={{height:(v??0)+'%'}}><span>{v===null?'—':formatScore(v)}</span></div></div><span className="bar-label">{examName(ex,t)}</span></button>})}</div></div></div></section>
+    <section className="panel subjects-panel"><div className="panel-heading"><div><h2>{t.subjects}</h2><p>{t.subjectHint}</p></div></div><div className="subject-list">{scores.map((s,i)=><button key={s.id} className={'subject-row'+(subject===s.id?' chosen':'')} aria-pressed={subject===s.id} onClick={()=>setSubject(s.id)}><span className={'subject-icon '+colors[i%5]}>{subjectName(s,t).slice(0,1)}</span><span className="subject-info"><span>{subjectName(s,t)}</span><span className="subject-track"><i className={colors[i%5]} style={{width:(s.score??0)+'%'}}/></span></span><strong>{markText(result.marks[s.id],s.max)}</strong><span aria-hidden="true" className="chevron">›</span></button>)}</div></section></div>
+    {selected&&<section className="panel detail-panel"><div className="panel-heading"><div><h2>{subjectName(selected,t)} {t.details}</h2><p>{examName(exam,t)}</p></div><button className="secondary-button" onClick={()=>setSubject(null)}>{t.close}</button></div><div className="detail-grid"><div><p>{examName(exam,t)}</p><strong>{markText(result.marks[selected.id],selected.max)}</strong></div>{prior&&previousSubject&&<><div><p>{t.previous}</p><strong data-testid="previous-score">{markText(prior.marks[selected.id],previousSubject.max)}</strong></div><div><p>{t.change}</p><strong className="positive">{typeof result.marks[selected.id]==='number'&&typeof prior.marks[selected.id]==='number'?delta(Number(result.marks[selected.id])/selected.max*100-Number(prior.marks[selected.id])/previousSubject.max*100,t):'—'}</strong></div></>}</div></section>}
+    {lowest&&<div className="insight"><div className="metric-icon amber">!</div><p>{subjectName(lowest,t)} · {l('Lowest scored subject in this assessment.','இந்த தேர்வில் குறைந்த மதிப்பெண் பெற்ற பாடம்.')}</p></div>}
   </>
 }
-function AdminDashboard({ t }: { t: Translation }) {
-  const [grade, setGrade] = useState('all')
-  const rows: readonly (typeof demoClasses[number])[] = grade === 'all' ? demoClasses : demoClasses.filter(c => c.grade === grade)
-  const studentCount = rows.reduce<number>((total,c) => total+c.students,0)
-  const avg = rows.reduce<number>((total,c) => total+c.average*c.students,0)/studentCount
-  return <>
-    <section className="welcome-card"><div className="student-profile"><span className="avatar large">S</span><div><p>{t.schoolSummary}</p><h2>{t.sampleSchool}</h2><span>{t.demo}</span></div></div><div className="exam-control"><label htmlFor="class-filter">{t.classFilter}</label><select id="class-filter" value={grade} onChange={e => setGrade(e.target.value)}><option value="all">{t.allClasses}</option>{demoClasses.map(c => <option key={c.grade} value={c.grade}>{t.classLabel} {c.grade}</option>)}</select></div></section>
-    <div className="metric-grid"><section className="metric featured"><div><p>{t.students}</p><strong>{studentCount}</strong></div><span className="metric-icon mint">●</span></section><section className="metric"><span className="metric-icon lavender">↗</span><p>{t.average}</p><strong>{formatScore(avg)}%</strong></section><section className="metric"><span className="metric-icon mint">✓</span><p>{t.published}</p><strong>3</strong></section></div>
-    <section className="panel admin-table"><div className="panel-heading"><div><h2>{t.classPerformance}</h2><p>{t.schoolSummary}</p></div></div><div className="table-scroll"><table><thead><tr><th>{t.classLabel}</th><th>{t.students}</th><th>{t.average}</th><th>{t.status}</th></tr></thead><tbody>{rows.map(c => <tr key={c.grade}><td>{t.classLabel} {c.grade}</td><td>{c.students}</td><td><div className="table-score"><div className="subject-track"><i className="violet" style={{width:c.average+'%'}}/></div><strong>{c.average}%</strong></div></td><td><span className="status-pill">{t.publishedLabel}</span></td></tr>)}</tbody></table></div></section>
-    <section className="panel next-panel"><span className="metric-icon lavender">→</span><div><h2>{t.setup}</h2><p>{t.next}</p></div></section>
-  </>
+function AdminDashboard({db,t,lang}:PageProps){
+ const [grade,setGrade]=useState('all'),l=(e:string,a:string)=>local(lang,e,a)
+ const grades=db.school.grades.filter(g=>db.students.some(s=>s.grade===g)&&(grade==='all'||grade===g))
+ const rows=grades.map(g=>{const students=db.students.filter(s=>s.grade===g);const scores=students.flatMap(s=>{const r=db.results.filter(r=>r.studentId===s.id).sort((a,b)=>(db.exams.find(e=>e.id===a.examId)?.date??'').localeCompare(db.exams.find(e=>e.id===b.examId)?.date??'')).at(-1);const ex=db.exams.find(e=>e.id===r?.examId);const n=r&&ex?calculatePercentage(r.marks,ex.subjects):null;return n===null?[]:[n]});return {grade:g,students:students.length,scores,average:scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null}})
+ const values=rows.flatMap(r=>r.scores)
+ return <><section className="welcome-card"><div className="student-profile"><span className="avatar large">S</span><div><p>{t.schoolSummary}</p><h2>{db.school.name}</h2><span>{db.school.year}</span></div></div><div className="exam-control"><label htmlFor="class-filter">{t.classFilter}</label><select id="class-filter" value={grade} onChange={e=>setGrade(e.target.value)}><option value="all">{t.allClasses}</option>{db.school.grades.map(g=><option key={g} value={g}>{t.classLabel} {g}</option>)}</select></div></section>
+ <div className="metric-grid"><section className="metric featured"><div><p>{t.students}</p><strong>{rows.reduce((sum,r)=>sum+r.students,0)}</strong></div><span className="metric-icon mint">●</span></section><section className="metric"><span className="metric-icon lavender">↗</span><p>{t.average}</p><strong>{values.length?formatScore(values.reduce((a,b)=>a+b,0)/values.length)+'%':'—'}</strong></section><section className="metric"><span className="metric-icon mint">✓</span><p>{t.published}</p><strong>{new Set(db.results.filter(r=>db.students.some(s=>s.id===r.studentId&&(grade==='all'||s.grade===grade))).map(r=>r.examId)).size}</strong></section></div>
+ <section className="panel"><div className="panel-heading"><div><h2>{t.classPerformance}</h2><p>{l('Most recent published results','சமீபத்திய வெளியிடப்பட்ட முடிவுகள்')}</p></div><Link className="text-button" to="/admin/analytics">{l('View analytics','அறிக்கைகள்')} →</Link></div><div className="table-scroll"><table><thead><tr><th>{t.classLabel}</th><th>{t.students}</th><th>{t.average}</th><th>{t.status}</th></tr></thead><tbody>{rows.map(c=><tr key={c.grade}><td>{t.classLabel} {c.grade}</td><td>{c.students}</td><td><div className="table-score"><div className="subject-track"><i className="violet" style={{width:(c.average??0)+'%'}}/></div><strong>{c.average===null?'—':formatScore(c.average)+'%'}</strong></div></td><td><span className="status-pill">{c.average===null?'—':t.publishedLabel}</span></td></tr>)}</tbody></table></div></section>
+ <section className="panel quick-actions"><h2>{l('Quick actions','விரைவு செயல்கள்')}</h2><div><Link className="secondary-button" to="/admin/students">+ {l('Add students','மாணவர்களை சேர்')}</Link><Link className="secondary-button" to="/admin/assessments">+ {l('Create assessment','தேர்வை உருவாக்கு')}</Link><Link className="primary-button" to="/admin/imports">⇧ {l('Import marks','மதிப்பெண்களை பதிவேற்று')}</Link></div></section></>
 }
-function Dashboard({ role, t, onSignOut }: { role: Role; t: Translation; onSignOut: () => void }) {
-  return <main className="dashboard-shell"><div className="dashboard-top"><div><p className="eyebrow">{role === 'parent' ? t.parent : t.admin}</p><h1>{role === 'parent' ? t.progress : t.overview}</h1></div><button className="secondary-button signout" onClick={onSignOut}>{t.signOut}<span aria-hidden="true">↗</span></button></div><p className="dashboard-demo"><span/>{t.preview}</p>{role === 'parent' ? <ParentDashboard t={t}/> : <AdminDashboard t={t}/>}</main>
+function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&PageProps){
+ const {db,t,lang}=props,location=useLocation(),[selectedChild,setSelectedChild]=useState('A001')
+ const children=db.students.filter(s=>db.guardians.find(g=>g.id===demoGuardianId)?.children.includes(s.id))
+ const child=children.find(s=>s.id===selectedChild)?.id??children[0]?.id??''
+ const root=location.pathname==='/'+role
+ return <div className="portal-layout"><PortalNav role={role} lang={lang} t={t}/><main className="dashboard-shell workspace-shell"><div className="workspace-top"><p className="dashboard-demo"><span/>{t.preview}</p><button className="secondary-button signout" onClick={onSignOut}>{t.signOut}<span aria-hidden="true">↗</span></button></div>
+ {role==='parent'&&<div className="child-selector"><label htmlFor="child-select">{local(lang,'Select child','குழந்தையைத் தேர்ந்தெடு')}</label><select id="child-select" value={child} onChange={e=>setSelectedChild(e.target.value)}>{children.length?children.map(s=><option key={s.id} value={s.id}>{s.name}</option>):<option value="">—</option>}</select></div>}
+ {root&&<div className="dashboard-top"><div><p className="eyebrow">{role==='parent'?t.parent:t.admin}</p><h1>{role==='parent'?t.progress:t.overview}</h1></div></div>}
+ {role==='admin'?<Routes><Route index element={<AdminDashboard {...props}/>}/><Route path="students" element={<StudentsPage {...props}/>}/><Route path="parents" element={<ParentsPage {...props}/>}/><Route path="setup" element={<SetupPage {...props}/>}/><Route path="assessments" element={<AssessmentsPage {...props}/>}/><Route path="imports" element={<ImportsPage {...props} initialExam={(location.state as {examId?:string}|null)?.examId}/>}/><Route path="analytics" element={<AnalyticsPage {...props}/>}/><Route path="*" element={<Navigate to="/admin" replace/>}/></Routes>:<Routes><Route index element={<ParentDashboard key={child} {...props} child={child}/>}/><Route path="reports" element={<ReportsPage key={child} {...props} child={child}/>}/><Route path="notifications" element={<NotificationsPage key={child} {...props} child={child}/>}/><Route path="profile" element={<ChildrenPage {...props} child={child} setChild={setSelectedChild}/>}/><Route path="*" element={<Navigate to="/parent" replace/>}/></Routes>}
+ </main></div>
 }
 export function App() {
+  const [db,setDb]=useState<Workspace>(seed)
   const [language, setLanguage] = useState<Language>('en')
   const [session, setSession] = useState<Role | null>(null)
   const navigate = useNavigate()
@@ -126,7 +128,7 @@ export function App() {
     <Routes>
       <Route path="/" element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
       {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/login/' + role} element={<Login key={role} role={role} t={t} onSignIn={signIn} />} />)}
-      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role} element={session === role ? <Dashboard role={role} t={t} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
+      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>
