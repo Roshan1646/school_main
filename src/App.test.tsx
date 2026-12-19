@@ -59,3 +59,51 @@ describe('School Connect demo', () => {
     expect(screen.getByRole('heading', { name: 'நிர்வாகி உள்நுழைவு' })).toBeVisible()
   })
 })
+
+describe('interactive academic dashboard', () => {
+  async function signInDemo(path = '/') {
+    const user = open(path)
+    await user.click(screen.getByRole('button', { name: 'Fill demo credentials' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    return user
+  }
+  it('updates scores when a parent switches assessment', async () => {
+    const user = await signInDemo()
+    await user.selectOptions(screen.getByLabelText('Assessment'), 'quarterly')
+    expect(screen.getByText('76%', { selector: '[data-testid="overall-score"]' })).toBeVisible()
+    expect(screen.getByText('55/100')).toBeVisible()
+  })
+  it('opens a subject breakdown and compares previous marks', async () => {
+    const user = await signInDemo()
+    await user.click(screen.getByRole('button', { name: /Mathematics/ }))
+    expect(screen.getByRole('heading', { name: 'Mathematics details' })).toBeVisible()
+    expect(screen.getByText('55/100', { selector: '[data-testid="previous-score"]' })).toBeVisible()
+    expect(screen.getByText('+10 pp')).toBeVisible()
+  })
+  it('filters the admin assessment list by class', async () => {
+    const user = await signInDemo('/login/admin')
+    await user.selectOptions(screen.getByLabelText('Class filter'), '7')
+    expect(screen.getByText('Class 7', { selector: 'td' })).toBeVisible()
+    expect(screen.queryByText('Class 6', { selector: 'td' })).not.toBeInTheDocument()
+  })
+})
+
+it('selects an assessment directly from the chart and updates the dropdown', async () => {
+  const user = open()
+  await user.click(screen.getByRole('button', { name: 'Fill demo credentials' }))
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+  await user.click(screen.getByRole('button', { name: 'Unit test: 70%' }))
+  expect(screen.getByLabelText('Assessment')).toHaveValue('unit')
+  expect(screen.getByTestId('overall-score')).toHaveTextContent('70%')
+})
+
+it('allows a user to toggle password visibility without losing the typed value', async () => {
+  const user = open()
+  await user.click(screen.getByRole('button', { name: 'Fill demo credentials' }))
+  const password = screen.getByLabelText('Password')
+  await user.click(screen.getByRole('button', { name: 'Show password' }))
+  expect(password).toHaveAttribute('type', 'text')
+  expect(password).toHaveValue('demo-only')
+  await user.click(screen.getByRole('button', { name: 'Hide password' }))
+  expect(password).toHaveAttribute('type', 'password')
+})
