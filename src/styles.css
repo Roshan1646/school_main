@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@layer base {
+  body { @apply bg-slate-50 text-slate-900 antialiased; font-family: system-ui, sans-serif; }
+  label { @apply mb-1.5 block text-sm font-semibold; }
+  input { @apply block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900; }
+  button, a { @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700; }
+  input:focus { @apply outline-2 outline-teal-700; }
+  button { @apply cursor-pointer; }
+}
+@layer components {
+  .hero-panel { background: linear-gradient(135deg,#123d43,#126859); }
+  .primary-button { @apply rounded-xl bg-teal-800 px-5 py-3 font-semibold text-white hover:bg-teal-900; }
+  .secondary-button { @apply rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-800 hover:bg-slate-50; }
+  .tab { @apply rounded-lg px-3 py-3 text-slate-600 hover:bg-slate-200; }
+  .active-tab { @apply rounded-lg bg-white px-3 py-3 text-teal-900 shadow-sm; }
+  .language-button { @apply rounded-md px-3 py-2 text-slate-600; }
+  .language-active { @apply rounded-md bg-teal-900 px-3 py-2 text-white; }
+}
