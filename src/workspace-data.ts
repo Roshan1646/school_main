@@ -8,7 +8,7 @@ export type Result = { examId: string; studentId: string; marks: Record<string, 
 export type Preview = Result & { errors: string[]; row: number }
 export type Batch = { id: string; examId: string; status: 'draft' | 'published'; rows: Preview[]; date: string }
 export type School = { name: string; year: string; grades: string[]; subjects: Subject[] }
-export type Workspace = { school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
+export type Workspace = { viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
 export const demoGuardianId = 'P001'
 export const subjectLabel = (id: string) => ({tamil:'Tamil',english:'English',maths:'Mathematics',science:'Science',social:'Social Science'} as Record<string,string>)[id] ?? id
 export function seed(): Workspace {
@@ -67,6 +67,6 @@ export function publishBatch(db:Workspace,id:string):Workspace{
   return {...db,results:[...db.results.filter(r=>!keys.has(r.examId+'|'+r.studentId)),...batch.rows.map(({examId,studentId,marks})=>({examId,studentId,marks}))],batches:db.batches.map(b=>b.id===id?{...b,status:'published'}:b)}
 }
 export function visibleResults(db:Workspace,studentId:string):Result[]{
-  if(!db.guardians.find(g=>g.id===demoGuardianId)?.children.includes(studentId)) return []
+  if(!db.guardians.find(g=>g.id===(db.viewer??demoGuardianId))?.children.includes(studentId)) return []
   return db.results.filter(r=>r.studentId===studentId).sort((a,b)=>(db.exams.find(e=>e.id===a.examId)?.date??'').localeCompare(db.exams.find(e=>e.id===b.examId)?.date??''))
 }

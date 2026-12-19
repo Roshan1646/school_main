@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import {live,configured,connect,save,revoke,read} from './online'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import { messages, type Language, type Translation } from './locales'
 import { assessments, averageFor } from './demo-data'
@@ -15,15 +16,16 @@ function Mark({ small = false }: { small?: boolean }) {
   return <span className={'brand-mark' + (small ? ' small' : '')} aria-hidden="true"><i/><i/><i/><i/></span>
 }
 
-function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (role: Role) => void }) {
+function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (role: Role,id:string,password:string) => Promise<void> }) {
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(false)
   const [show, setShow] = useState(false)
-  function submit(event: FormEvent) {
+  const [busy,setBusy]=useState(false)
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    if (id.trim() !== demoId(role) || password !== demoPassword) { setError(true); return }
-    onSignIn(role)
+    if (!live&&(id.trim() !== demoId(role) || password !== demoPassword)) { setError(true); return }
+    setBusy(true);try{await onSignIn(role,id,password)}catch{setError(true)}finally{setBusy(false)}
   }
   return (
     <main className="login-layout">
@@ -31,7 +33,7 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
         <div className="login-copy"><div className="demo-pill"><span/>{t.demo}</div>
           <p className="hero-title">{t.hero}</p><p className="hero-description">{t.heroBody}</p>
         </div>
-        <div className="preview-stack" aria-hidden="true">
+        {!live&&<div className="preview-stack" aria-hidden="true">
           <div className="preview-card">
             <div className="preview-head"><div className="avatar">A</div><div><strong>{t.student}</strong><small>{t.class}</small></div><span className="mini-tag">{t.half}</span></div>
             <div className="preview-chart"><div><small>{t.overall}</small><div className="preview-score">84<span>%</span></div><span className="positive">↗ +8 {t.percentagePoints}</span></div>
@@ -41,7 +43,7 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
             <div className="preview-subject"><span>{t.tamil}</span><div className="track"><i style={{width:'90%'}}/></div><b>90</b></div>
           </div>
           <div className="floating-card"><span>↗</span><div><strong>+8 {t.percentagePoints}</strong><small>{t.change}</small></div></div>
-        </div>
+        </div>}
       </section>
       <section className="login-card">
         <div className="login-top"><Mark small/><div><b>{t.brand}</b><small>{t.access}</small></div></div>
@@ -52,13 +54,13 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
         <h1>{role === 'parent' ? t.parentLogin : t.adminLogin}</h1>
         <p className="muted">{role === 'parent' ? t.parentDescription : t.adminDescription}</p>
         <form onSubmit={submit}>
-          <div><label htmlFor="login-id">{t.loginId}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="off" required placeholder={demoId(role)}/></div>
+          <div><label htmlFor="login-id">{t.loginId}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="off" required placeholder={live?t.loginId:demoId(role)}/></div>
           <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setError(false) }} autoComplete="off" required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
           {error && <p role="alert" className="error">{t.error}</p>}
-          <button type="submit" className="primary-button">{t.signIn}<span aria-hidden="true">→</span></button>
-          <button type="button" className="secondary-button" onClick={() => { setId(demoId(role)); setPassword(demoPassword); setError(false) }}>{t.fill}</button>
+          <button type="submit" disabled={busy||(live&&!configured())} className="primary-button">{t.signIn}<span aria-hidden="true">→</span></button>
+          {!live&&<button type="button" className="secondary-button" onClick={() => { setId(demoId(role)); setPassword(demoPassword); setError(false) }}>{t.fill}</button>}
         </form>
-        <p className="safe-note">{t.noRealData}</p>
+        <p className="safe-note">{live&&!configured()?'School connection pending. Sign-in is disabled.':t.noRealData}</p>
       </section>
     </main>
   )
@@ -105,7 +107,7 @@ function AdminDashboard({db,t,lang}:PageProps){
 }
 function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&PageProps){
  const {db,t,lang}=props,location=useLocation(),[selectedChild,setSelectedChild]=useState('A001')
- const children=db.students.filter(s=>db.guardians.find(g=>g.id===demoGuardianId)?.children.includes(s.id))
+ const children=db.students.filter(s=>db.guardians.find(g=>g.id===(db.viewer??demoGuardianId))?.children.includes(s.id))
  const child=children.find(s=>s.id===selectedChild)?.id??children[0]?.id??''
  const root=location.pathname==='/'+role
  return <div className="portal-layout"><PortalNav role={role} lang={lang} t={t}/><main className="dashboard-shell workspace-shell"><div className="workspace-top"><p className="dashboard-demo"><span/>{t.preview}</p><button className="secondary-button signout" onClick={onSignOut}>{t.signOut}<span aria-hidden="true">↗</span></button></div>
@@ -115,18 +117,47 @@ function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&Page
  </main></div>
 }
 export function App() {
-  const [db,setDb]=useState<Workspace>(seed)
+  const [db,update]=useState<Workspace>(seed)
+  const auth=useRef<{token:string;revision:number;expires:number}|null>(null)
+  const [saving,setSaving]=useState(false)
+  const [failed,setFailed]=useState(false)
+
   const [language, setLanguage] = useState<Language>('en')
   const [session, setSession] = useState<Role | null>(null)
   const navigate = useNavigate()
-  const t = messages[language]
+  const t = (live?{...messages[language],...(language==='en'?{students:'Students',demo:'School portal',error:'Check your account, password and workspace.',preview:'School portal',noRealData:'Use your school-issued account. Contact your school for password resets.',adminDescription:'Manage your school’s academic records.'}:{students:'மாணவர்கள்',demo:'பள்ளி தளம்',error:'கணக்கு மற்றும் கடவுச்சொல்லை சரிபார்க்கவும்.',preview:'பள்ளி தளம்',noRealData:'பள்ளி வழங்கிய கணக்கைப் பயன்படுத்தவும்.',adminDescription:'பள்ளியின் கல்விப் பதிவுகளை நிர்வகிக்கவும்.'})}:messages[language]) as Translation
   useEffect(() => { document.documentElement.lang = language }, [language])
-  function signIn(role: Role) { setSession(role); navigate('/' + role, { replace: true }) }
-  function signOut() { const role = session; setSession(null); navigate('/login/' + (role ?? 'parent'), { replace: true }) }
+  async function signIn(role:Role,id:string,password:string){
+    if(live){const result=await connect(role,id,password);auth.current={token:result.token,revision:result.revision,expires:result.expires};update(result.data)}
+    setFailed(false);setSession(role);navigate('/'+role,{replace:true})
+  }
+  const setDb:PageProps['setDb']=action=>{
+    if(!live){update(action);return}
+    const a=auth.current
+    if(!a||session!=='admin'||saving||failed)return
+    const next=typeof action==='function'?action(db):action
+    setSaving(true)
+    save(a.token,a.revision,next).then(v=>{if(auth.current===a){a.revision=v;update(next)}}).catch(()=>{if(auth.current===a)setFailed(true)}).finally(()=>setSaving(false))
+  }
+  useEffect(()=>{
+    if(!live||!session)return
+    const a=auth.current!
+    let active=true
+    const timer=setInterval(async()=>{
+      if(Date.now()>=a.expires){signOut();return}
+      if(session==='parent'&&document.visibilityState==='visible'){
+        try{const r=await read(a.token);if(active&&auth.current===a){if(r.role!=='parent')return signOut();update(r.data)}}
+        catch{if(active&&auth.current===a)signOut()}
+      }
+    },30000)
+    return ()=>{active=false;clearInterval(timer)}
+  },[session])
+  function signOut() { const role = session; if(auth.current){void revoke(auth.current.token);auth.current=null;update(seed());setFailed(false)}setSession(null); navigate('/login/' + (role ?? 'parent'), { replace: true }) }
   return <>
     <header className="app-header"><div className="header-inner"><Link to="/" className="brand"><Mark/>{t.brand}</Link><div className="language-switch"><button className={language === 'en' ? 'language-active' : 'language-button'} aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>English</button><button className={language === 'ta' ? 'language-active' : 'language-button'} aria-pressed={language === 'ta'} onClick={() => setLanguage('ta')}>தமிழ்</button></div></div></header>
+    {(failed||saving)&&<div className="save-mask" role="alert"><div className="panel">{failed?<><p>{local(language,'Save could not be confirmed. Sign in again to check the latest records before retrying.','சேமிப்பை உறுதி செய்ய முடியவில்லை. மீண்டும் உள்நுழையவும்.')}</p><button className="secondary-button" onClick={signOut}>{t.signOut}</button></>:local(language,'Saving…','சேமிக்கிறது…')}</div></div>}
     <Routes>
-      <Route path="/" element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
+      <Route path="/"  element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
       {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/login/' + role} element={<Login key={role} role={role} t={t} onSignIn={signIn} />} />)}
       {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />

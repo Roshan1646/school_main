@@ -1,5 +1,7 @@
 # School–Parent Academic Connect
 
+**Online pilot:** See [HANDOVER.md](HANDOVER.md) for the production build and Supabase installation. The demo instructions below apply to npm run dev only.
+
 A mobile-first academic progress portal for families and a school administration preview. The frontend prototype contains a bilingual UI and an in-memory synthetic school dataset.
 
 ## Run locally
