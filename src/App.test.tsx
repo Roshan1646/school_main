@@ -146,3 +146,17 @@ describe('end-to-end demo portal flow',()=>{
     expect(screen.queryByText('Demo student A')).not.toBeInTheDocument()
   })
 })
+
+it('creates an EMIS-only LKG record and finds it by EMIS',async()=>{
+ const user=open('/login/admin')
+ await user.click(screen.getByRole('button',{name:'Fill demo credentials'}))
+ await user.click(screen.getByRole('button',{name:'Sign in'}))
+ await user.click(screen.getByRole('link',{name:'Students'}))
+ await user.click(screen.getByRole('button',{name:'Add student'}))
+ await user.type(screen.getByLabelText('EMIS'),'001789')
+ await user.type(screen.getByLabelText('Student name'),'Anu')
+ await user.click(screen.getByRole('button',{name:'Save student'}))
+ await user.type(screen.getByLabelText('Search students'),'001789')
+ expect(screen.getByText('Anu')).toBeVisible()
+ expect(screen.getByRole('cell',{name:'LKG'})).toBeVisible()
+})

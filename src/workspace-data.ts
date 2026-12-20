@@ -1,6 +1,6 @@
 import { demoSubjects, assessments, scoreFor } from './demo-data'
 export type Mark = number | 'AB' | null
-export type Student = { id: string; name: string; grade: string; section: string }
+export type Student = { admission?:string; emis?:string; id: string; name: string; grade: string; section: string }
 export type Guardian = { id: string; name: string; children: string[] }
 export type Subject = { id: string; name: string; max: number }
 export type Exam = { id: string; name: string; date: string; grade: string; subjects: Subject[] }
@@ -8,7 +8,7 @@ export type Result = { examId: string; studentId: string; marks: Record<string, 
 export type Preview = Result & { errors: string[]; row: number }
 export type Batch = { id: string; examId: string; status: 'draft' | 'published'; rows: Preview[]; date: string }
 export type School = { name: string; year: string; grades: string[]; subjects: Subject[] }
-export type Workspace = { viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
+export type Workspace = { archived?:{student:Student;results:Result[]}[]; viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
 export const demoGuardianId = 'P001'
 export const subjectLabel = (id: string) => ({tamil:'Tamil',english:'English',maths:'Mathematics',science:'Science',social:'Social Science'} as Record<string,string>)[id] ?? id
 export function seed(): Workspace {
@@ -20,7 +20,7 @@ export function seed(): Workspace {
     {id:'A004',name:'Demo student D',grade:'6',section:'B'},
   ]
   return {
-    school:{name:'Sample school',year:'2026–2027',grades:['1','2','3','4','5','6','7','8'],subjects},
+    school:{name:'Sample school',year:'2026–2027',grades:['LKG','UKG','1','2','3','4','5','6','7','8'],subjects},
     students, guardians:[{id:demoGuardianId,name:'Demo parent',children:['A001','A002']},{id:'P002',name:'Demo guardian B',children:['A003']}],
     exams: assessments.map((a,i)=>({id:a,name:({unit:'Unit test',quarterly:'Quarterly',half:'Half-yearly'})[a],date:['2026-07-15','2026-09-20','2026-12-10'][i],grade:'all',subjects:subjects.map(s=>({...s}))})),
     results: students.flatMap((student,i)=>assessments.map(a=>({examId:a,studentId:student.id,marks:Object.fromEntries(demoSubjects.map(s=>[s.subject,scoreFor(s,a)-i*4]))}))),
@@ -58,11 +58,14 @@ export function validateRows(db: Workspace, examId: string, rows: unknown[][]): 
 }
 export function saveDraft(db:Workspace,examId:string,rows:Preview[]):Workspace{
   if(!rows.length||rows.some(r=>r.errors.length||r.examId!==examId)) throw new Error('Invalid import')
-  return {...db,batches:[{id:'B'+(db.batches.length+1),examId,status:'draft',rows,date:new Date().toISOString()},...db.batches]}
+  const ids=new Set(rows.map(r=>r.studentId))
+  const previous=db.batches.map(b=>b.status==='draft'&&b.examId===examId
+    ? {...b,rows:b.rows.filter(r=>!ids.has(r.studentId))}:b)
+  return {...db,batches:[{id:'B'+(db.batches.length+1),examId,status:'draft',rows,date:new Date().toISOString()},...previous]}
 }
 export function publishBatch(db:Workspace,id:string):Workspace{
   const batch=db.batches.find(b=>b.id===id)
-  if(!batch||batch.status!=='draft') return db
+  if(!batch||!batch.rows.length||batch.status!=='draft') return db
   const keys=new Set(batch.rows.map(r=>r.examId+'|'+r.studentId))
   return {...db,results:[...db.results.filter(r=>!keys.has(r.examId+'|'+r.studentId)),...batch.rows.map(({examId,studentId,marks})=>({examId,studentId,marks}))],batches:db.batches.map(b=>b.id===id?{...b,status:'published'}:b)}
 }
