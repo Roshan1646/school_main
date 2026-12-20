@@ -1,6 +1,7 @@
+import {markEdit,historyFor,priorDraft} from './admin-edit'
 import {useState} from 'react'
 import type {PageProps} from './WorkspacePages'
-import {type Exam,type Preview,validateRows} from './workspace-data'
+import {type Exam,type Preview,saveDraft} from './workspace-data'
 import {applyStudents,admission,displayId,inScope,plan,readSheets,templateBytes,type Scope} from './roster'
 
 export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:Exam;onMarks?:(r:Preview[])=>void}){
@@ -61,26 +62,36 @@ export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:E
 function Manual({db,setDb,lang,exam,scope}:Omit<PageProps,'t'>&{exam:Exam;scope:Scope}){
  const l=(en:string,ta:string)=>lang==='ta'?ta:en
  const [id,I]=useState(''),[values,V]=useState<string[]>([]),[error,E]=useState('')
+ const [search,Q]=useState('')
+ const draft=priorDraft(db,exam,id)
  const current=db.results.find(r=>r.studentId===id&&r.examId===exam.id)
- function select(id:string){
-  const old=db.results.find(r=>r.studentId===id&&r.examId===exam.id)
+ function select(id:string,published=false){
+  const old=(!published&&priorDraft(db,exam,id))||db.results.find(r=>r.studentId===id&&r.examId===exam.id)
   I(id);V(exam.subjects.map(s=>String(old?.marks[s.id]??'')));E('')
  }
- function commit(remove=false){
-  const [r]=validateRows(db,exam.id,[[id,...values]])
+ function commit(remove=false,asDraft=false){
+  const r=markEdit(db,exam,id,values)
   if(!remove&&(r.errors.length||!values.some(x=>x.trim()))){E(r.errors.join(', ')||l('Enter marks','மதிப்பெண்களை உள்ளிடவும்'));return}
+  if(asDraft){setDb(d=>saveDraft(d,exam.id,[r]));select('');return}
   if(!window.confirm(remove?l('Remove this published result from parent reports?','இந்த முடிவை நீக்கவா?'):l('Publish these marks now? Empty fields will clear marks.','மதிப்பெண்களை வெளியிடவா? காலி செல்கள் மதிப்பெண்களை நீக்கும்.')))return
   setDb(d=>({...d,results:[...d.results.filter(x=>x.studentId!==id||x.examId!==exam.id),...remove?[]:[{studentId:id,examId:exam.id,marks:r.marks}]],
    batches:d.batches.map(b=>b.status==='draft'&&b.examId===exam.id?{...b,rows:b.rows.filter(row=>row.studentId!==id)}:b)}))
   select('')
  }
  return <details><summary>{l('Enter, edit or delete marks','மதிப்பெண்களை உள்ளிடு, திருத்து அல்லது நீக்கு')}</summary>
+ <label>{l('Find by name, admission or EMIS','பெயர், சேர்க்கை எண் அல்லது EMIS மூலம் தேடு')}<input type="search" value={search} onChange={e=>{Q(e.target.value);select('')}}/></label>
  <label>{l('Student','மாணவர்')}<select value={id} onChange={e=>select(e.target.value)}><option value="">—</option>
- {db.students.filter(s=>inScope(s,scope)).map(s=><option value={s.id} key={s.id}>{s.name} · {s.grade} {s.section} · {displayId(s)}</option>)}</select></label>
- {id&&<><div className="field-grid">{exam.subjects.map((s,i)=><label key={s.id}>{s.name} / {s.max}<input value={values[i]} onChange={e=>V(values.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
+ {db.students.filter(s=>(inScope(s,scope)||(exam.grade!=='all'&&!scope.section&&historyFor(db,exam,s.id)))&&[s.name,admission(s),s.emis].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map(s=><option value={s.id} key={s.id}>{s.name} · {s.grade} {s.section} · {displayId(s)}</option>)}</select></label>
+  {id&&<>{draft&&<p>{l('Draft loaded first.','வரைவு முதலில் காட்டப்படும்.')} <button className="text-button" onClick={()=>select(id)}>{l('Load draft','வரைவை காட்டு')}</button>{current&&<button className="text-button" onClick={()=>select(id,true)}>{l('Load published marks','வெளியிட்ட மதிப்பெண்கள்')}</button>}</p>}<div className="field-grid">{exam.subjects.map((s,i)=><label key={s.id}>{s.name} / {s.max}<input value={values[i]} onChange={e=>V(values.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
  <p>{l('Saving or deleting replaces pending draft rows for this student and assessment.','இந்த மாணவரின் தேர்வு வரைவும் மாற்றப்படும்.')}</p>
  {error&&<p role="alert">{error}</p>}
+ <button className="secondary-button" onClick={()=>commit(false,true)}>{l('Save marks as draft','வரைவாகச் சேமி')}</button>
  <button className="primary-button" onClick={()=>commit()}>{l('Save and publish','சேமித்து வெளியிடு')}</button>
- {current&&<button className="text-button" onClick={()=>commit(true)}>{l('Delete result','முடிவை நீக்கு')}</button>}</>}
+ {draft&&<button className="text-button danger-action" onClick={()=>{
+  if(window.confirm(l('Discard only this draft row?','இந்த வரைவின் வரியை நீக்கவா?'))){
+   setDb(d=>({...d,batches:d.batches.map(b=>b.status==='draft'&&b.examId===exam.id?{...b,rows:b.rows.filter(row=>row.studentId!==id)}:b)}));select('')
+  }
+ }}>{l('Discard draft row','வரைவு வரியை நீக்கு')}</button>}
+ {current&&<button className="text-button danger-action" onClick={()=>commit(true)}>{l('Delete result','முடிவை நீக்கு')}</button>}</>}
  </details>
 }

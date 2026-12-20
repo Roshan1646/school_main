@@ -1,7 +1,7 @@
 import { demoSubjects, assessments, scoreFor } from './demo-data'
 export type Mark = number | 'AB' | null
 export type Student = { admission?:string; emis?:string; id: string; name: string; grade: string; section: string }
-export type Guardian = { id: string; name: string; children: string[] }
+export type Guardian = { login?:string; id: string; name: string; children: string[] }
 export type Subject = { id: string; name: string; max: number }
 export type Exam = { id: string; name: string; date: string; grade: string; subjects: Subject[] }
 export type Result = { examId: string; studentId: string; marks: Record<string, Mark> }

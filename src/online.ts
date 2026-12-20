@@ -25,3 +25,8 @@ export async function connect(role:string,id:string,password:string){
  }catch(err){void revoke(token);throw err}
 }
 export function save(token:string,expected:number,payload:Workspace):Promise<number>{return post('/rest/v1/rpc/school_save',{expected,payload},token)}
+export function issueFamily(token:string,revision:number,name:string,children:string[]):Promise<{
+ guardian:{id:string;login:string;name:string;children:string[]};revision:number;password:string
+}>{
+ return post('/functions/v1/create-family',{revision,name,children},token)
+}

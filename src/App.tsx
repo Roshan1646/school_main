@@ -1,4 +1,4 @@
-import {live,configured,connect,save,revoke,read} from './online'
+import {live,configured,connect,save,revoke,read,issueFamily} from './online'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import { messages, type Language, type Translation } from './locales'
@@ -131,6 +131,18 @@ export function App() {
     if(live){const result=await connect(role,id,password);auth.current={token:result.token,revision:result.revision,expires:result.expires};update(result.data)}
     setFailed(false);setSession(role);navigate('/'+role,{replace:true})
   }
+  async function createFamily(name:string,children:string[]){
+    const a=auth.current
+    if(!a||session!=='admin'||saving||failed)throw Error('Unavailable')
+    setSaving(true)
+    try{
+      const result=await issueFamily(a.token,a.revision,name,children)
+      if(auth.current!==a||result.revision!==a.revision+1)throw Error('Stale')
+      a.revision=result.revision
+      update(d=>({...d,guardians:[...d.guardians,result.guardian]}))
+      return {login:result.guardian.login,password:result.password}
+    }finally{setSaving(false)}
+  }
   const setDb:PageProps['setDb']=action=>{
     if(!live){update(action);return}
     const a=auth.current
@@ -159,7 +171,7 @@ export function App() {
     <Routes>
       <Route path="/"  element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
       {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/login/' + role} element={<Login key={role} role={role} t={t} onSignIn={signIn} />} />)}
-      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
+      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard createFamily={live&&role==='admin'?createFamily:undefined} role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>

@@ -33,6 +33,7 @@ export function plan(db:Workspace,sheets:unknown[][][],scope:Scope,exam?:Exam){
    const av=get(row,'ADMISSIONNO'),ev=get(row,'EMIS')
    if([av,ev].some(v=>typeof v==='number'&&(!Number.isSafeInteger(v)||v<0||v>=1e15)))return fail('Format identifiers as text')
    const a=norm(av),e=norm(ev)
+   if(/^0+$/.test(a)||/^0+$/.test(e))return fail('Zero is not an identifier')
    if(!a&&!e)return fail('Admission No or EMIS required')
    if(e&&!/^\d+$/.test(e))return fail('EMIS must contain digits')
    const byA=admissions.get(a),byE=emisMap.get(e),old=byA??byE
@@ -42,7 +43,7 @@ export function plan(db:Workspace,sheets:unknown[][][],scope:Scope,exam?:Exam){
    const name=str(get(row,'STUDENTNAME'))
    if(!db.school.grades.includes(grade)||!section||!inScope({grade,section} as Student,scope)||
     (old&&!inScope(old,scope)))return fail('Missing or conflicting class / section')
-   const id=old?.id??(a||crypto.randomUUID())
+   const id=old?.id??crypto.randomUUID()
    if(seen.has(id))return fail('Duplicate student')
    seen.add(id)
    if(exam){
@@ -100,10 +101,5 @@ export async function readSheets(bytes:ArrayBuffer){
 }
 export function applyStudents(db:Workspace,changes:Student[]):Workspace{
  const byId=new Map(changes.map(s=>[s.id,s]))
- const moved=new Set(db.students.filter(s=>{
-  const next=byId.get(s.id)
-  return next&&(next.grade!==s.grade||next.section!==s.section)
- }).map(s=>s.id))
- return {...db,students:[...db.students.filter(s=>!byId.has(s.id)),...changes],
-  batches:db.batches.map(b=>b.status==='draft'?{...b,rows:b.rows.filter(r=>!moved.has(r.studentId))}:b)}
+ return {...db,students:[...db.students.filter(s=>!byId.has(s.id)),...changes]}
 }

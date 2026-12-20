@@ -80,3 +80,8 @@ small{font-size:.78rem}
 .intake select{max-width:100%}
 .intake [role=alert],.danger-action{color:#a32939}
 @media(max-width:640px){.intake .filter-row>*{width:100%;min-width:0}.import-panel>.intake{padding:10px}}
+.family-check,.family-receipt{padding:16px;background:#eef9f6;border-radius:14px;border:1px solid #b7ded5;overflow-wrap:anywhere}
+.family-receipt code{font-size:1rem;font-weight:700;color:#09483f}
+.family-receipt p,.family-check p{margin:8px 0}
+.intake details[open] label{display:grid;gap:6px;margin:12px 0}
+.intake details[open] button{margin:8px 8px 0 0}
