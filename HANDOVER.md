@@ -1,0 +1,40 @@
+# School Connect | Online pilot
+
+This release supports one school per dedicated Supabase project. Use synthetic records until the school has approved the pilot, tested access and verified its recovery process. The public repository must never contain private keys, student files or passwords.
+
+## Activate the online build
+
+1. Use a fresh, school-authorized free Supabase project. Check for existing data first. In Authentication, disable public sign-ups. Create the administrator in Authentication → Users with a verified email and a unique password. Confirm the identity and copy that user's UUID.
+2. In SQL Editor run supabase/install.sql followed by supabase/roster.sql once. Then replace the placeholder in supabase/admin.sql with the verified administrator UUID and run that file. Verify exactly one returned row. Never run tests/access.sql against a hosted project.
+3. In the supplied site folder edit config.js with the Supabase HTTPS project URL (no trailing slash) and its sb_publishable_ key. Never include the secret or service role key. A blank configuration disables sign-in. For a source rebuild use Node 22.12 or newer, npm ci and npm run build, then edit dist/config.js.
+4. Upload only the contents of site (or dist after a rebuild), including _headers, to a free Cloudflare Pages direct upload project. Do not publish this archive, SQL, or school records. Verify HTTPS and the sign-in page before distributing a link.
+5. In School admin sign in with the administrator email. Set the school name and year, check subject maxima, and create synthetic students. Class options cover LKG through standard 8. IDs must be unique and permanent.
+6. For each guardian, verify the relationship through the school. Create a distinct account in Supabase Authentication → Users. Use a verified email or an administrator-issued alias such as p0001@school.invalid for a parent without email. For an alias, the parent types p0001. Alias accounts require manual password resets by the project operator. Share credentials privately. In Parents & links use the exact Auth UUID as Guardian ID, choose only verified children and save. To remove access uncheck all linked children and disable that account in Auth.
+7. Create an assessment, download its template and enter numeric scores or AB for absence. A blank preserves the previous score, or stays missing for new results. Keep the header and IDs intact. Check the preview. Save draft and publish only after review. Publishing replaces earlier marks for the same student and exam. An incomplete result has no total percentage.
+8. Test on two independent phones with separate parents. Check that drafts stay hidden, one family cannot see another, and the correct results appear after publishing. Check Tamil, report printing, and sign-out. A visible parent tab refreshes roughly every 30 seconds. Reloading requires sign-in again.
+
+## Operations
+
+Use one administrator at a time. Concurrent or unconfirmed saves require a fresh sign-in and review. The pilot stores one versioned school document in PostgreSQL and records the actor, save time, version and result count. The audit log does not retain every previous document. Before imports, export a database backup using the approved school process, encrypt it, and test restoring it in a separate restricted project. Keep original authorized workbooks securely. Historical school settings are shared across reports. Use a separate migration plan before changing years. Notifications are in-app and read flags reset when leaving the page. No SMS, teacher portal or automatic email is included.
+
+For an access incident disable affected accounts and remove their links, restrict distribution, and notify the designated school administrator. Data already displayed may remain visible until sign-out or refresh. Access checks run on the server for each request.
+
+## Developer checks
+
+Run npm test and npm run build. For disposable PostgreSQL checks install @electric-sql/pglite locally with npm install --no-save --package-lock=false @electric-sql/pglite and run node tests/pgcheck.mjs. The harness simulates authenticated identities. It does not test the hosted authentication provider. npm run dev remains an isolated demo with synthetic credentials. The default production build requires an online connection.
+
+## Student and marks imports
+
+Use Students for roster uploads and Import & publish for marks. Select all classes, a class, or a class and section. Class-specific assessments restrict the selection. Templates accept Admission No or EMIS or both. Store both as text before typing into Excel. Do not use a class roll number. Each populated worksheet needs its own header. Remove notes and unrelated worksheets. In a whole-school roster each row needs class and section. Within a selected scope those fields can be omitted. Use whole-school import or the student editor to move students between classes. Review name changes carefully. Identifiers already assigned are locked. A row containing only a previously unknown identifier creates a new record. To add a second identifier include the first as well.
+
+Delete on Students archives the student, unlinks parents and removes pending draft rows. Restore recovers published results. Verify and re-link the parent separately. In Import & publish choose an assessment and expand the manual editor to change or withdraw a published result. Review draft rows again after changes. A deleted published result is withdrawn from reports. Historical published batches remain in the admin workspace.
+
+## Administrator corrections and family accounts
+
+In Students, Edit can now correct both identifiers. This supersedes the earlier identifier lock. The permanent internal ID stays the same. Do not reuse a record for another child. Class changes preserve existing marks and drafts. Review drafts after moves before publishing.
+
+In Import & publish select an assessment, expand the individual marks editor and search by name or identifier. A pending draft loads first. Load published marks to compare. Save marks as draft keeps the correction private. Save and publish replaces the entire result including cleared cells. Discard draft row leaves published results unchanged. Delete result also clears that pending row.
+
+Deploy supabase/functions/create-family with JWT verification enabled. Configure the allowed site origin in index.ts for a different deployment. The service uses built-in Supabase environment variables. Run node --test tests/family.mjs for isolated provisioning tests. No school data or service key belongs in the frontend.
+
+In Parents & links, enter a verified guardian name and one EMIS or admission number per child. Review matched names and existing links with the school before confirming. Give the generated login and password privately to the verified guardian, then hide the credentials. Login IDs use the school.invalid alias and require manual resets in Supabase Auth. If creation is interrupted, check the guardian directory and Supabase Users before retrying. An Auth user created before a save conflict is unlinked and has no school access. Verify any unlinked account independently before granting access. Use Manage links for existing accounts.
