@@ -16,7 +16,20 @@ export async function provision(input,send){
   login='p'+crypto.randomUUID().replaceAll('-','').slice(0,12)
  }
  const password='Az7!'+crypto.randomUUID().replaceAll('-','').slice(0,24)
- const user=await send('/auth/v1/admin/users',{email:login+'@school.invalid',password,email_confirm:true},true)
+ // The server returns only an unused, unlinked account reserved for this attempt.
+ const id=input.phone?await send('/rest/v1/rpc/school_claim_pending_family',{mobile:login,expected:revision},true):null
+ let user
+ if(id===null){
+  user=await send('/auth/v1/admin/users',{
+   email:login+'@school.invalid',password,email_confirm:true,
+   app_metadata:{school_family_pending:true}
+  },true)
+ }else{
+  if(typeof id!=='string'||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/).test(id)||
+     data.guardians.some(g=>g.id===id))throw Error('Account unavailable')
+  user=await send('/auth/v1/admin/users/'+id,{password},true,'PUT')
+  if(user.id!==id)throw Error('User mismatch')
+ }
  if(!user.id)throw Error('Creation failed')
  const guardian={id:user.id,login,name:name.trim(),children}
  const next=await send('/rest/v1/rpc/school_save',{expected:revision,payload:{...data,guardians:[...data.guardians,guardian]}},false)

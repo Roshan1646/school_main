@@ -44,7 +44,9 @@ begin
  or exists(select 1 from jsonb_array_elements(e->'subjects') s where (s->>'max')::numeric<=0 or not ((r->'marks') ? (s->>'id')) or
  case when jsonb_typeof(r->'marks'->(s->>'id'))='number' then (r->'marks'->>(s->>'id'))::numeric not between 0 and (s->>'max')::numeric
  else r->'marks'->(s->>'id') not in ('null'::jsonb,'"AB"'::jsonb) end)) then raise check_violation; end if;
- update school_private.workspace set revision=v+1,doc=payload;
+ update school_private.workspace set revision=v+1,doc=payload
+ where id is true and revision=v;
+ if not found then raise serialization_failure; end if;
  insert into school_private.audit(revision,actor,result_count) values(v+1,u,jsonb_array_length(payload->'results'));
  return v+1;
 end $$;

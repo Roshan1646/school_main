@@ -47,3 +47,11 @@ Use **Parents & links** in the admin portal. The directory appears when the admi
 2. Independently confirm who controls the phone and whether the school authorizes access for each child. In Review access, only the selected child starts checked. Select any verified siblings individually. Confirm the name and authorization, then create the login.
 3. Give the random password privately to that guardian. Hide credentials immediately. Use Manage links for an existing account after verifying the account holder. Do not reassign an old account to another person. Account recovery is handled by the authorized Supabase operator.
 4. The parent signs in with the ten-digit mobile and school-issued password. No SMS is sent. Until marks are published the parent sees an empty results screen. Deploy the matching create-family function with JWT verification enabled before enabling the directory.
+
+## Recovering an interrupted family login
+
+Apply supabase/family-retry.sql once after the base schema and before deploying the updated create-family function. The hosted private save routine is patched in place. On new installations the public save routine already uses a revision-scoped update. Keep JWT verification enabled.
+
+If login creation is interrupted, wait at least 90 seconds, sign in again and check the linked accounts. For an unlinked phone, verify the guardian and selected children again before retrying. The server can recover only an eligible, unused school-issued login. It reserves the attempt for 90 seconds and generates a fresh password. A linked account, a previous sign-in, an active session or a school administrator prevents recovery. Accounts predating the marker require a separate operator review. Never add a blanket exception for existing accounts.
+
+Run node --test tests/family.mjs for the provisioning checks. The disposable database test tests/family-save.sql exercises a copy of the hosted private routine with temporary tables and fictional users.
