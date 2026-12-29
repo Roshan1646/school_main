@@ -1,13 +1,13 @@
 import {useState,useEffect,useRef} from 'react'
-import type {PageProps} from './WorkspacePages'
+import type {PageProps,LoginReceipt} from './WorkspacePages'
 import type {Contact} from './workspace-data'
 import './contacts.css'
 
-type Props=Pick<PageProps,'db'|'setDb'|'lang'|'createFamily'>
+type Props=Pick<PageProps,'db'|'setDb'|'lang'|'createFamily'|'revealCode'>
 const valid=(phone:string)=>/^[6-9][0-9]{9}$/.test(phone)
 const pageSize=12
 
-export function ContactDirectory({db,setDb,lang,createFamily}:Props){
+export function ContactDirectory({db,setDb,lang,createFamily,revealCode}:Props){
  const l=(en:string,ta:string)=>lang==='ta'?ta:en
  const [query,search]=useState(''),[grade,choose]=useState(''),[status,filter]=useState('all')
  const [page,go]=useState(0)
@@ -15,7 +15,7 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
  const [review,open]=useState(''),[ids,select]=useState<string[]>([])
  const [name,rename]=useState(''),[verified,verify]=useState(false)
  const [busy,wait]=useState(false),[error,fail]=useState(false)
- const [receipt,show]=useState<{login:string,password:string}>()
+ const [receipt,show]=useState<LoginReceipt>()
  const panel=useRef<HTMLElement>(null)
  useEffect(()=>{
   if(editing||review||receipt)panel.current?.scrollIntoView?.({block:'start'})
@@ -25,19 +25,28 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
   const c:Contact=contacts.get(s.id)??{studentId:s.id,phone:''}
   const mismatch=!!(c.phone&&c.ending&&!c.phone.endsWith(c.ending))
   const links=db.guardians.filter(g=>g.children.includes(s.id))
-  return {s,c,mismatch,links}
+  const invitation=db.invitations?.find(i=>i.login===c.phone&&i.children.includes(s.id))
+  return {s,c,mismatch,links,invitation}
  }).sort((a,b)=>Number(a.s.grade)-Number(b.s.grade)||a.s.section.localeCompare(b.s.section)||a.s.name.localeCompare(b.s.name))
  const count=new Map<string,number>()
- for(const {c} of rows)if(c.phone)count.set(c.phone,(count.get(c.phone)??0)+1)
+ for(const c of db.contacts??[])if(c.phone)count.set(c.phone,(count.get(c.phone)??0)+1)
  const shared=(c:Contact)=>(count.get(c.phone)??0)>1
- const visible=rows.filter(({s,c,mismatch,links})=>{
+ const ready=({c,links,invitation}:typeof rows[number])=>!invitation&&valid(c.phone)&&count.get(c.phone)===1&&
+   c.ending===c.phone.slice(-4)&&!links.length&&!db.guardians.some(g=>g.login===c.phone)
+ const needsReview=(row:typeof rows[number])=>!row.invitation&&!row.links.length&&!ready(row)
+ const visible=rows.filter(row=>{
+  const {s,c,mismatch,links}=row
   const values=[s.name,s.emis,s.admission,s.grade+' '+s.section,c.phone,c.father,c.mother,c.guardian]
   if(grade&&s.grade!==grade||!values.join(' ').toLowerCase().includes(query.trim().toLowerCase()))return false
   switch(status){
+   case 'pending':return !!row.invitation
+   case 'ready':return ready(row)
+   case 'exceptions':return needsReview(row)
+   case 'linked':return links.length>0
    case 'missing':return !c.phone
    case 'different':return mismatch
    case 'shared':return shared(c)
-   case 'unlinked':return !links.length
+   case 'unlinked':return !links.length&&!row.invitation
    default:return true
   }
  })
@@ -53,9 +62,28 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
   const old=current.c.phone
   const revoke=current.links.some(g=>g.login===old&&!!old)
   if(revoke&&!window.confirm(l('Remove this child from the old phone login and save the correction? Verify the new holder separately.','பழைய எண்ணின் அணுகலை நீக்கி மாற்றத்தைச் சேமிக்கவா? புதிய எண்ணைத் தனியாகச் சரிபார்க்கவும்.')))return
-  setDb(d=>({...d,contacts:[...(d.contacts??[]).filter(c=>c.studentId!==editing),{...current.c,phone}],
+  if(current.invitation&&!window.confirm(l('Changing this number cancels the pending login and code for all its selected children. Continue?','எண்ணை மாற்றினால் இந்தக் கணக்கின் குறியீடு ரத்தாகும். தொடரவா?')))return
+  setDb(d=>({...d,invitations:d.invitations?.filter(i=>i.id!==current.invitation?.id),contacts:[...(d.contacts??[]).filter(c=>c.studentId!==editing),{...current.c,phone}],
    guardians:revoke?d.guardians.map(g=>g.login===old?{...g,children:g.children.filter(id=>id!==editing)}:g):d.guardians}))
   reset()
+ }
+ async function reveal(ticket:string,login:string){
+  if(!revealCode||busy)return
+  wait(true);fail(false)
+  try{show({login,password:login.slice(0,4)+'school',code:await revealCode(ticket)})}
+  catch{fail(true)}
+  finally{wait(false)}
+ }
+ async function direct(row:typeof rows[number]){
+  if(!createFamily||busy||!ready(row))return
+  const {s,c}=row
+  wait(true);fail(false)
+  try{
+   const label=l('Parent of '+s.name,s.name+' பெற்றோர்').slice(0,160)
+   show(await createFamily(label,[s.id],c.phone,'direct'))
+   reset()
+  }catch{fail(true)}
+  finally{wait(false)}
  }
  async function issue(){
   if(!canIssue||!createFamily)return
@@ -68,9 +96,10 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
  return <section ref={panel} className="panel directory">
   <h2>{l('Family contacts','குடும்பத் தொடர்புகள்')} · 1–8</h2>
   {receipt?<div className="family-receipt" role="status">
-   <p>{l('Give these details privately to the verified guardian. The password is shown once.','சரிபார்த்த பெற்றோரிடம் மட்டும் வழங்கவும். கடவுச்சொல் ஒருமுறை மட்டுமே காட்டப்படும்.')}</p>
+   {receipt.code?<p>{l('Give this code only to the approved guardian. It expires seven days after first display or on activation.','அங்கீகரிக்கப்பட்ட பெற்றோருக்கு மட்டும் வழங்கவும். ஏழு நாட்கள் அல்லது முதல் பயன்பாடு வரை செல்லும்.')}</p>:<p>{l('Give these details privately to the verified guardian. The password is shown once.','சரிபார்த்த பெற்றோரிடம் மட்டும் வழங்கவும். கடவுச்சொல் ஒருமுறை மட்டுமே காட்டப்படும்.')}</p>}
    <p>{l('Mobile login','கைபேசி எண்')} <code>{receipt.login}</code></p>
-   <p>{l('Password','கடவுச்சொல்')} <code>{receipt.password}</code></p>
+   <p>{receipt.code?l('Starter password','தொடக்கக் கடவுச்சொல்'):l('Password','கடவுச்சொல்')} <code>{receipt.password}</code></p>
+   {receipt.code&&<p>{l('Private activation code','தனிக் குறியீடு')} <code>{receipt.code.match(/.{4}/g)?.join('-')}</code></p>}
    <button className="primary-button" onClick={()=>show(undefined)}>{l('Hide credentials','விவரங்களை மறை')}</button>
   </div>:review?<div className="contact-review">
    <h3>{l('Review access','அணுகல் சரிபார்ப்பு')} · {review}</h3>
@@ -95,17 +124,24 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
    <div className="contact-actions">{cancel}<button className="primary-button" onClick={save} disabled={phone===current.c.phone||!!phone&&!valid(phone)}>{l('Save phone','எண்ணைச் சேமி')}</button></div>
   </div>:<>
    <div className="contact-stats">
-    {[[rows.length,l('Students','மாணவர்கள்')],[count.size,l('Distinct numbers','தனி எண்கள்')],[rows.filter(r=>!r.c.phone).length,l('Missing','எண் இல்லை')],[rows.filter(r=>r.mismatch).length,l('Recheck','மறுபரிசீலனை')]].map(([n,title])=><div key={title}><strong>{n}</strong>{title}</div>)}
+    {[[rows.length,l('Students','மாணவர்கள்')],[rows.filter(r=>r.invitation).length,l('Awaiting activation','செயல்படுத்த வேண்டும்')],[rows.filter(needsReview).length,l('Needs review','சரிபார்க்க வேண்டும்')],[rows.filter(r=>r.links.length).length,l('Linked','இணைக்கப்பட்டது')]].map(([n,title])=><div key={title}><strong>{n}</strong>{title}</div>)}
    </div>
    <div className="contact-filters">
     <label>{l('Search contacts','தொடர்புகளைத் தேடு')}<input placeholder={l('Name, EMIS, phone or section','பெயர், EMIS, எண் அல்லது பிரிவு')} value={query} onChange={e=>{clear();search(e.target.value)}}/></label>
     <label>{l('Class','வகுப்பு')}<select value={grade} onChange={e=>{clear();choose(e.target.value)}}><option value="">{l('All classes','அனைத்து வகுப்புகள்')}</option>{[1,2,3,4,5,6,7,8].map(n=><option key={n}>{n}</option>)}</select></label>
     <label>{l('Contact status','தொடர்பு நிலை')}<select value={status} onChange={e=>{clear();filter(e.target.value)}}>
-     <option value="all">{l('All contacts','அனைத்தும்')}</option><option value="missing">{l('Missing phone','எண் இல்லை')}</option><option value="different">{l('Different ending','இறுதி இலக்கங்கள் வேறு')}</option><option value="shared">{l('Shared phone','பகிரப்பட்ட எண்')}</option><option value="unlinked">{l('No login linked','இணைப்பு இல்லை')}</option>
+     <option value="all">{l('All contacts','அனைத்தும்')}</option>
+     <option value="pending">{l('Awaiting activation','செயல்படுத்த வேண்டும்')}</option>
+     <option value="ready">{l('Ready to create','உருவாக்கத் தயார்')}</option>
+     <option value="exceptions">{l('Needs review','சரிபார்க்க வேண்டும்')}</option>
+     <option value="linked">{l('Linked','இணைக்கப்பட்டது')}</option>
+     <option value="missing">{l('Missing phone','எண் இல்லை')}</option><option value="different">{l('Different ending','இறுதி இலக்கங்கள் வேறு')}</option><option value="shared">{l('Shared phone','பகிரப்பட்ட எண்')}</option><option value="unlinked">{l('No login linked','இணைப்பு இல்லை')}</option>
     </select></label>
    </div>
-   <p>{visible.length} {l('students found. Check the holder before granting access.','மாணவர்கள். அணுகலுக்கு முன் உரிமையாளரைச் சரிபார்க்கவும்.')}</p>
-   {visible.slice(index*pageSize,(index+1)*pageSize).map(({s,c,mismatch,links})=>{
+   <p>{visible.length} {l('students found. Give each private code only to the approved guardian.','மாணவர்கள். அங்கீகரிக்கப்பட்ட பெற்றோருக்கு மட்டுமே குறியீட்டை வழங்கவும்.')}</p>
+   {error&&<p role="alert">{l('Could not confirm creation. Sign in again and check existing links.','மீண்டும் உள்நுழைந்து இணைப்புகளைச் சரிபார்க்கவும்.')}</p>}
+   {visible.slice(index*pageSize,(index+1)*pageSize).map(row=>{
+    const {s,c,mismatch,links}=row
     const existing=c.phone&&db.guardians.find(g=>g.login===c.phone)
     return <article key={s.id} className="contact-item">
      <div><b>{s.name}</b><small>{s.grade} {s.section} · {s.emis||s.admission}</small>
@@ -116,7 +152,7 @@ export function ContactDirectory({db,setDb,lang,createFamily}:Props){
       {shared(c)&&<small>{l('Shared','பகிர்வு')} · {count.get(c.phone)}</small>}</div>
      <div className="contact-actions">
       <button className="secondary-button" onClick={()=>{edit(s.id);change(c.phone)}}>{l('Edit phone','எண்ணை மாற்று')}</button>
-      {existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
+      {row.invitation?<button className="secondary-button" disabled={busy||!revealCode} onClick={()=>void reveal(row.invitation!.id,c.phone)}>{l('Show activation code','குறியீட்டைக் காட்டு')}</button>:ready(row)&&createFamily?<button className="primary-button" disabled={busy} onClick={()=>void direct(row)}>{l('Create login','கணக்கை உருவாக்கு')}</button>:existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:!links.length&&createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
      </div>
     </article>
    })}

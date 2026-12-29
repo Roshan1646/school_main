@@ -1,9 +1,27 @@
-import type { Workspace } from './workspace-data'
+import type { Workspace,Invitation } from './workspace-data'
 declare global { var SCHOOL_CONFIG: {url:string;key:string}|undefined }
 export const live=import.meta.env.PROD && import.meta.env.MODE!=='demo'
 export function configured(){
  const c=globalThis.SCHOOL_CONFIG
  return !!c&&/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.url)&&/^sb_publishable_[\w-]+$/.test(c.key)
+}
+export function mobileNumber(id:string){
+ const digits=id.trim().replace(/[\s-]/g,'')
+ return /^(?:\+91)?[6-9]\d{9}$/.test(digits)?digits.slice(-10):''
+}
+export function firstLogin(mobile:string,password:string){
+ const phone=mobileNumber(mobile)
+ return !!phone&&password===phone.slice(0,4)+'school'
+}
+export async function activateParent(id:string,starter:string,code:string,password:string){
+ if(!firstLogin(id,starter)||password.trim().length<10||/^\d{4}school$/i.test(password.trim()))throw Error('Invalid details')
+ const result=await post('/functions/v1/activate-family',{mobile:mobileNumber(id),starter,code,password})
+ if(result?.activated!==true)throw Error('Not activated')
+}
+export async function activationCode(token:string,ticket:string):Promise<string>{
+ const code=await post('/rest/v1/rpc/school_activation_code',{ticket},token)
+ if(typeof code!=='string'||!/^[0-9a-f]{16}$/.test(code))throw Error('Code unavailable')
+ return code
 }
 async function post(path:string,body:unknown,token?:string){
  if(!configured())throw Error('Configuration required')
@@ -27,8 +45,9 @@ export async function connect(role:string,id:string,password:string){
  }catch(err){void revoke(token);throw err}
 }
 export function save(token:string,expected:number,payload:Workspace):Promise<number>{return post('/rest/v1/rpc/school_save',{expected,payload},token)}
-export function issueFamily(token:string,revision:number,name:string,children:string[],phone?:string):Promise<{
- guardian:{id:string;login:string;name:string;children:string[]};revision:number;password:string
+export function issueFamily(token:string,revision:number,name:string,children:string[],phone?:string,mode?:'direct'):Promise<{
+ guardian:Invitation;revision:number;password:string
+}|{invitation:Invitation;revision:number
 }>{
- return post('/functions/v1/create-family',{revision,name,children,phone,verified:!!phone},token)
+ return post('/functions/v1/create-family',{revision,name,children,phone,mode,verified:!!phone&&!mode},token)
 }

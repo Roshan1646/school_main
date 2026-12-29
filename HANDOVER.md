@@ -55,3 +55,14 @@ Apply supabase/family-retry.sql once after the base schema and before deploying 
 If login creation is interrupted, wait at least 90 seconds, sign in again and check the linked accounts. For an unlinked phone, verify the guardian and selected children again before retrying. The server can recover only an eligible, unused school-issued login. It reserves the attempt for 90 seconds and generates a fresh password. A linked account, a previous sign-in, an active session or a school administrator prevents recovery. Accounts predating the marker require a separate operator review. Never add a blanket exception for existing accounts.
 
 Run node --test tests/family.mjs for the provisioning checks. The disposable database test tests/family-save.sql exercises a copy of the hosted private routine with temporary tables and fictional users.
+
+## First sign-in for approved families
+
+For the invitation flow, apply supabase/activation.sql after family-retry.sql. Deploy create-family with JWT verification enabled. The separate activate-family function serves first-time parents without sessions, so its platform JWT setting is off. It checks an expiring private activation code through service-only database routines before creating an Auth identity. For a new installation initialize an empty top-level invitations array in the admin document. Never place school records, live codes or service keys in the repository.
+
+1. In Parents & links filter Awaiting activation. Use Show activation code and give it directly to the approved guardian, then Hide credentials. The same code can be displayed for seven days after first reveal. Viewing after expiry issues a replacement.
+2. The parent types their ten-digit mobile number and the first four digits followed by lowercase school. The screen then asks for the code and a new password of at least ten characters. The starter cannot authenticate with Supabase. The service creates the Auth identity with the new password only after validating the code. The school link and code removal are committed together.
+3. After activation use the new password. Previously linked accounts retain their credentials. If the family has already activated, refresh the admin page by signing in again. If an activation was interrupted, allow 90 seconds for the reservation to expire before retrying.
+4. For new records, Create login skips the separate review form only for single, unlinked matches. Shared or different numbers require explicit school verification. Missing numbers need correction. Changing an invited phone cancels the invitation for its selected children.
+
+Run npm test and node --test tests/family.mjs tests/activation.mjs. Use synthetic families for smoke tests.

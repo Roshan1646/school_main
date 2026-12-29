@@ -57,3 +57,37 @@ it('revokes only the edited child on the old phone and leaves siblings linked',(
   expect(setDb.mock.calls[0][0](db).guardians[0].children).toEqual(['A002'])
  }finally{confirm.mockRestore()}
 })
+it('offers direct creation for unique matches, separates exceptions and excludes existing links',async()=>{
+ const createLogin=vi.fn(async()=>({login:phone,password:'new-credential'}))
+ const db={...seed(),guardians:[{id:'g',login:'9876543210',children:['A003'],name:'Existing'}],contacts:[
+  {studentId:'A001',phone,ending:'0000'},
+  {studentId:'A002',phone:'8888888888',ending:'0000'},
+  {studentId:'A003',phone:'9876543210',ending:'3210'}
+ ]}
+ render(<ContactDirectory db={db} setDb={vi.fn()} lang="en" createFamily={createLogin}/>)
+ const filter=(value:string)=>fireEvent.change(screen.getByLabelText('Contact status'),{target:{value}})
+ filter('exceptions')
+ expect(screen.getByText('Demo student B')).toBeVisible()
+ expect(screen.getByText('Demo student D')).toBeVisible()
+ expect(screen.queryByText('Demo student C')).toBeNull()
+ expect(screen.queryByText('Create login')).toBeNull()
+ filter('ready')
+ expect(screen.getByText('Demo student A')).toBeVisible()
+ expect(screen.queryByText('Demo student B')).toBeNull()
+ expect(screen.queryByText('Review access')).toBeNull()
+ fireEvent.click(screen.getByText('Create login'))
+ expect(createLogin).toHaveBeenCalledWith('Parent of Demo student A',['A001'],phone,'direct')
+ expect(await screen.findByText('new-credential')).toBeVisible()
+})
+it('shows activation details for approved contacts instead of asking for another review',async()=>{
+ const db={...seed(),guardians:[],contacts:[{studentId:'A001',phone,ending:'0000'}],invitations:[{id:'ticket',login:phone,name:'Parent',children:['A001']}]}
+ const reveal=vi.fn(async()=>'0123456789abcdef')
+ render(<ContactDirectory db={db} lang="en" setDb={vi.fn()} createFamily={create} revealCode={reveal}/>)
+ fireEvent.change(screen.getByLabelText('Contact status'),{target:{value:'pending'}})
+ expect(screen.queryByText('Create login')).toBeNull()
+ expect(screen.queryByText('Review access')).toBeNull()
+ fireEvent.click(screen.getByText('Show activation code'))
+ expect(reveal).toHaveBeenCalledWith('ticket')
+ expect(await screen.findByText('0123-4567-89ab-cdef')).toBeVisible()
+ expect(screen.getByText('9999school')).toBeVisible()
+})

@@ -8,12 +8,28 @@ export async function provision(input,send){
  let login
  if(data.contacts || input.phone!==undefined){
   const phone=input.phone
-  if(typeof phone!=='string'||!(/^[6-9][0-9]{9}$/).test(phone)||input.verified!==true||
+  const direct=input.mode==='direct'
+  if(direct){
+   const records=data.contacts?.filter(c=>c.phone===phone)??[]
+   const child=data.students.find(s=>s.id===children[0])
+   if(children.length!==1||typeof phone!=='string'||!child||!/^[1-8]$/.test(child.grade)||
+      records.length!==1||records[0].studentId!==child.id||
+      !/^[0-9]{4}$/.test(records[0].ending)||records[0].ending!==phone.slice(-4)||
+      data.guardians.some(g=>g.children.includes(child.id)))throw Error('Review required')
+  }
+  if(typeof phone!=='string'||!(/^[6-9][0-9]{9}$/).test(phone)||(!direct&&input.verified!==true)||
      !children.every(id=>data.contacts?.some(c=>c.studentId===id&&c.phone===phone))||
      data.guardians.some(g=>g.login===phone))throw Error('Review required')
   login=phone
  }else{
   login='p'+crypto.randomUUID().replaceAll('-','').slice(0,12)
+ }
+ if(input.phone&&Array.isArray(data.invitations)){
+  if(data.invitations.some(i=>i.login===login||i.children.some(id=>children.includes(id))))throw Error('Already invited')
+  const invitation={id:crypto.randomUUID(),login,name:name.trim(),children}
+  const next=await send('/rest/v1/rpc/school_save',{expected:revision,payload:{...data,invitations:[...data.invitations,invitation]}},false)
+  if(next!==revision+1)throw Error('Save failed')
+  return {invitation,revision:next}
  }
  const password='Az7!'+crypto.randomUUID().replaceAll('-','').slice(0,24)
  // The server returns only an unused, unlinked account reserved for this attempt.

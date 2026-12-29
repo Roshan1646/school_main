@@ -17,7 +17,8 @@ export type Contact = {
   mother?: string
   guardian?: string
 }
-export type Workspace = { contacts?: Contact[]; archived?:{student:Student;results:Result[]}[]; viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
+export type Invitation = Guardian & {login:string}
+export type Workspace = { invitations?:Invitation[]; contacts?: Contact[]; archived?:{student:Student;results:Result[]}[]; viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
 export const demoGuardianId = 'P001'
 export const subjectLabel = (id: string) => ({tamil:'Tamil',english:'English',maths:'Mathematics',science:'Science',social:'Social Science'} as Record<string,string>)[id] ?? id
 export function seed(): Workspace {

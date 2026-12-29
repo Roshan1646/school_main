@@ -110,3 +110,38 @@ test('a known pending phone is recovered without submitting a second signup',asy
  assert.equal(result.guardian.id,uid)
  assert.ok(!paths.includes('/auth/v1/admin/users'))
 })
+test('direct creation rechecks unique phone, single active child, earlier digits and existing links',async()=>{
+ const phone='9999000000', other='9999111111'
+ const request={...input,phone,mode:'direct'}
+ const student={id:'a',grade:'5'}
+ const contact={studentId:'a',phone,ending:'0000'}
+ const base={students:[student],contacts:[contact],guardians:[]}
+ const m=mock()
+ const provisionWith=(data,params=request)=>provision(params,(path,...args)=>path.endsWith('school_read')?{role:'admin',revision:3,data}:m.send(path,...args))
+ for(const change of [
+  {contacts:[contact,{studentId:'b',phone}]},
+  {contacts:[{...contact,ending:'1111'}]},
+  {contacts:[{...contact,ending:''}]},
+  {contacts:[{...contact,phone:other}]},
+  {students:[{...student,grade:'UKG'}]},
+  {guardians:[{login:other,children:['a']}]},
+  {guardians:[{login:phone,children:[]}]}
+ ])await assert.rejects(provisionWith({...base,...change},{...request,verified:true}))
+ assert.equal(m.requests.length,0)
+ const result=await provisionWith(base)
+ assert.deepEqual(result.guardian.children,['a'])
+})
+test('invitation mode saves the approved children without creating an Auth password',async()=>{
+ const phone='9999000000'
+ const data={students:[{id:'a',grade:'5'}],contacts:[{studentId:'a',phone,ending:'0000'}],guardians:[],invitations:[]}
+ const m=mock()
+ const send=(path,...args)=>path.endsWith('school_read')?{role:'admin',revision:3,data}:m.send(path,...args)
+ const result=await provision({...input,phone,mode:'direct'},send)
+ assert.equal(result.invitation.login,phone)
+ assert.deepEqual(result.invitation.children,['a'])
+ assert.equal(result.password,undefined)
+ assert.equal(m.requests.length,1)
+ assert.deepEqual(m.requests[0].body.payload.invitations,[result.invitation])
+ data.invitations.push(result.invitation)
+ await assert.rejects(provision({...input,phone,mode:'direct'},send))
+})
