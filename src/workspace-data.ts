@@ -8,7 +8,16 @@ export type Result = { examId: string; studentId: string; marks: Record<string, 
 export type Preview = Result & { errors: string[]; row: number }
 export type Batch = { id: string; examId: string; status: 'draft' | 'published'; rows: Preview[]; date: string }
 export type School = { name: string; year: string; grades: string[]; subjects: Subject[] }
-export type Workspace = { archived?:{student:Student;results:Result[]}[]; viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
+// Kept separate from student objects, which also reach parent browsers.
+export type Contact = {
+  studentId: string
+  phone: string
+  ending?: string
+  father?: string
+  mother?: string
+  guardian?: string
+}
+export type Workspace = { contacts?: Contact[]; archived?:{student:Student;results:Result[]}[]; viewer?:string; school: School; students: Student[]; guardians: Guardian[]; exams: Exam[]; results: Result[]; batches: Batch[] }
 export const demoGuardianId = 'P001'
 export const subjectLabel = (id: string) => ({tamil:'Tamil',english:'English',maths:'Mathematics',science:'Science',social:'Social Science'} as Record<string,string>)[id] ?? id
 export function seed(): Workspace {

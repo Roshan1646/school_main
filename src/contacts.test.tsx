@@ -1,0 +1,59 @@
+import {it,expect,vi} from 'vitest'
+import {render,screen,fireEvent,within} from '@testing-library/react'
+import {useState} from 'react'
+import {ContactDirectory} from './ContactDirectory'
+import {seed} from './workspace-data'
+import type {Workspace} from './workspace-data'
+const phone='9999000000'
+const create=vi.fn(async()=>({login:phone,password:'synthetic'}))
+function Pilot(){
+ const [db,setDb]=useState<Workspace>({...seed(),guardians:[],contacts:[
+  {studentId:'A001',father:'Example father',phone,ending:'0000'},
+  {studentId:'A002',phone,ending:'1234'}]})
+ return <ContactDirectory db={db} setDb={setDb} lang="en" createFamily={create}/>
+}
+it('filters shared contacts and corrects just one phone without creating access',()=>{
+ render(<Pilot/>)
+ fireEvent.change(screen.getByLabelText('Contact status'),{target:{value:'shared'}})
+ expect(screen.getAllByText(phone)).toHaveLength(2)
+ fireEvent.click(screen.getAllByText('Edit phone')[0])
+ const field=screen.getByLabelText('Mobile number')
+ fireEvent.change(field,{target:{value:'123'}})
+ expect(screen.getByText('Save phone')).toBeDisabled()
+ fireEvent.change(field,{target:{value:'9876500000'}})
+ fireEvent.click(screen.getByText('Save phone'))
+ fireEvent.change(screen.getByLabelText('Contact status'),{target:{value:'all'}})
+ expect(screen.getByText('9876500000')).toBeVisible()
+ expect(screen.getAllByText(phone)).toHaveLength(1)
+ expect(screen.getByText('Example father')).toBeVisible()
+ expect(create).not.toHaveBeenCalled()
+})
+it('requires positive confirmation and explicit selection of a second child',async()=>{
+ render(<Pilot/>)
+ fireEvent.click(screen.getAllByText('Review access')[0])
+ const submit=screen.getByText('Create phone login')
+ fireEvent.change(screen.getByLabelText('Verified guardian name'),{target:{value:'Example guardian'}})
+ expect(submit).toBeDisabled()
+ const other=screen.getByRole('checkbox',{name:/Demo student B/})
+ expect(other).not.toBeChecked()
+ fireEvent.click(other)
+ fireEvent.click(screen.getByRole('checkbox',{name:/I verified/}))
+ fireEvent.click(submit)
+ expect(create).toHaveBeenCalledWith('Example guardian',['A001','A002'],phone)
+ expect(await screen.findByText('synthetic')).toBeVisible()
+ fireEvent.click(screen.getByText('Hide credentials'))
+ expect(screen.queryByText('synthetic')).toBeNull()
+})
+it('revokes only the edited child on the old phone and leaves siblings linked',()=>{
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+ const db={...seed(),guardians:[{id:'g',name:'Parent',login:phone,children:['A001','A002']}],contacts:[{studentId:'A001',phone},{studentId:'A002',phone}]}
+ const setDb=vi.fn()
+ try{
+  render(<ContactDirectory db={db} setDb={setDb} lang="en" createFamily={create}/>)
+  fireEvent.click(within(screen.getByText('Demo student A').closest('article')!).getByText('Edit phone'))
+  fireEvent.change(screen.getByLabelText('Mobile number'),{target:{value:'9876500000'}})
+  fireEvent.click(screen.getByText('Save phone'))
+  expect(confirm).toHaveBeenCalled()
+  expect(setDb.mock.calls[0][0](db).guardians[0].children).toEqual(['A002'])
+ }finally{confirm.mockRestore()}
+})

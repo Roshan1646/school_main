@@ -38,3 +38,12 @@ In Import & publish select an assessment, expand the individual marks editor and
 Deploy supabase/functions/create-family with JWT verification enabled. Configure the allowed site origin in index.ts for a different deployment. The service uses built-in Supabase environment variables. Run node --test tests/family.mjs for isolated provisioning tests. No school data or service key belongs in the frontend.
 
 In Parents & links, enter a verified guardian name and one EMIS or admission number per child. Review matched names and existing links with the school before confirming. Give the generated login and password privately to the verified guardian, then hide the credentials. Login IDs use the school.invalid alias and require manual resets in Supabase Auth. If creation is interrupted, check the guardian directory and Supabase Users before retrying. An Auth user created before a save conflict is unlinked and has no school access. Verify any unlinked account independently before granting access. Use Manage links for existing accounts.
+
+## Classes 1–8 contact directory
+
+Use **Parents & links** in the admin portal. The directory appears when the admin workspace has a top-level contacts array. Keep this array outside the student and school objects so the parent read function excludes it. Entries use the stable studentId, phone, earlier ending, father, mother and guardian where available. No roster or login secrets belong in the site files.
+
+1. Search by student, EMIS or mobile and filter missing, different or shared numbers. Edit phone changes just this student. Clearing a phone is supported. A confirmed change removes that child's link from the matching old phone login, leaving other children untouched. Check other accounts separately.
+2. Independently confirm who controls the phone and whether the school authorizes access for each child. In Review access, only the selected child starts checked. Select any verified siblings individually. Confirm the name and authorization, then create the login.
+3. Give the random password privately to that guardian. Hide credentials immediately. Use Manage links for an existing account after verifying the account holder. Do not reassign an old account to another person. Account recovery is handled by the authorized Supabase operator.
+4. The parent signs in with the ten-digit mobile and school-issued password. No SMS is sent. Until marks are published the parent sees an empty results screen. Deploy the matching create-family function with JWT verification enabled before enabling the directory.

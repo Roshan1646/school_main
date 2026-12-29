@@ -30,3 +30,22 @@ test('only Auth receives password and linked child IDs are checked',async()=>{
  assert.ok(r.password.length>=20)
  assert.equal(JSON.stringify(m.requests.at(-1)).includes(r.password),false)
 })
+test('phone login uses the reviewed number and only explicitly verified siblings',async()=>{
+ const phone='9999000000'
+ const data={students:[{id:'a'},{id:'b'},{id:'c'}],contacts:[{studentId:'a',phone},{studentId:'b',phone},{studentId:'c',phone:'9999111111'}],guardians:[]}
+ const m=mock()
+ const send=(path,...args)=>path.endsWith('school_read')?{role:'admin',revision:3,data}:m.send(path,...args)
+ const verified={...input,phone,verified:true}
+ for(const bad of [input,{...verified,verified:false},{...verified,phone:'123'},{...verified,children:['a','c']}]){
+  await assert.rejects(provision(bad,send))
+ }
+ assert.equal(m.requests.length,0)
+ const result=await provision({...verified,children:['a','b']},send)
+ assert.equal(m.requests[0].body.email,phone+'@school.invalid')
+ assert.equal(result.guardian.login,phone)
+ assert.deepEqual(result.guardian.children,['a','b'])
+ assert.ok(result.password.length>=20 && !result.password.includes(phone.slice(0,4)+'school'))
+ data.guardians.push(result.guardian)
+ await assert.rejects(provision(verified,send))
+ assert.equal(m.requests.length,2)
+})

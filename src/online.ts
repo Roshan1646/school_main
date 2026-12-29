@@ -15,7 +15,9 @@ async function post(path:string,body:unknown,token?:string){
 export function read(token:string):Promise<{data:Workspace;revision:number;role:'admin'|'parent'}>{return post('/rest/v1/rpc/school_read',{},token)}
 export function revoke(token:string){return post('/auth/v1/logout?scope=local',{},token).catch(()=>{})}
 export async function connect(role:string,id:string,password:string){
- const email=id.trim().toLowerCase()
+ const raw=id.trim().toLowerCase()
+ const digits=raw.replace(/[\s-]/g,'')
+ const email=role==='parent' && /^(?:\+91)?[6-9]\d{9}$/.test(digits) ? digits.slice(-10) : raw
  const {access_token:token,expires_in}=await post('/auth/v1/token?grant_type=password',{email:email.includes('@')?email:email+'@school.invalid',password})
  if(!token)throw Error('Login failed')
  try{
@@ -25,8 +27,8 @@ export async function connect(role:string,id:string,password:string){
  }catch(err){void revoke(token);throw err}
 }
 export function save(token:string,expected:number,payload:Workspace):Promise<number>{return post('/rest/v1/rpc/school_save',{expected,payload},token)}
-export function issueFamily(token:string,revision:number,name:string,children:string[]):Promise<{
+export function issueFamily(token:string,revision:number,name:string,children:string[],phone?:string):Promise<{
  guardian:{id:string;login:string;name:string;children:string[]};revision:number;password:string
 }>{
- return post('/functions/v1/create-family',{revision,name,children},token)
+ return post('/functions/v1/create-family',{revision,name,children,phone,verified:!!phone},token)
 }

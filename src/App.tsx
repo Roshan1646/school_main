@@ -17,6 +17,7 @@ function Mark({ small = false }: { small?: boolean }) {
 }
 
 function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (role: Role,id:string,password:string) => Promise<void> }) {
+  const loginLabel=live && role==='parent' ? (t.parent===messages.ta.parent ? 'கைபேசி எண் அல்லது பயனர் எண்' : 'Mobile number or login ID') : t.loginId
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(false)
@@ -54,7 +55,7 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
         <h1>{role === 'parent' ? t.parentLogin : t.adminLogin}</h1>
         <p className="muted">{role === 'parent' ? t.parentDescription : t.adminDescription}</p>
         <form onSubmit={submit}>
-          <div><label htmlFor="login-id">{t.loginId}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="off" required placeholder={live?t.loginId:demoId(role)}/></div>
+          <div><label htmlFor="login-id">{loginLabel}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="off" required placeholder={live?loginLabel:demoId(role)}/></div>
           <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setError(false) }} autoComplete="off" required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
           {error && <p role="alert" className="error">{t.error}</p>}
           <button type="submit" disabled={busy||(live&&!configured())} className="primary-button">{t.signIn}<span aria-hidden="true">→</span></button>
@@ -131,12 +132,12 @@ export function App() {
     if(live){const result=await connect(role,id,password);auth.current={token:result.token,revision:result.revision,expires:result.expires};update(result.data)}
     setFailed(false);setSession(role);navigate('/'+role,{replace:true})
   }
-  async function createFamily(name:string,children:string[]){
+  async function createFamily(name:string,children:string[],phone?:string){
     const a=auth.current
     if(!a||session!=='admin'||saving||failed)throw Error('Unavailable')
     setSaving(true)
     try{
-      const result=await issueFamily(a.token,a.revision,name,children)
+      const result=await issueFamily(a.token,a.revision,name,children,phone)
       if(auth.current!==a||result.revision!==a.revision+1)throw Error('Stale')
       a.revision=result.revision
       update(d=>({...d,guardians:[...d.guardians,result.guardian]}))
