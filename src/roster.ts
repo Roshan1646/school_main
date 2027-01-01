@@ -87,11 +87,12 @@ export async function templateBytes(db:Workspace,scope:Scope,exam?:Exam){
  sheet.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF125B58'}}})
  return wb.xlsx.writeBuffer()
 }
-export async function readSheets(bytes:ArrayBuffer){
+export async function readSheets(bytes:ArrayBuffer,practiceOnly=false){
  if(bytes.byteLength>5_000_000)throw Error('Maximum 5 MB')
  const {Workbook}=await import('exceljs')
  const wb=new Workbook()
  await wb.xlsx.load(bytes)
+ if(!practiceOnly&&wb.worksheets.some(sheet=>/^SAMPLE *-/i.test(sheet.name)))throw Error('Sample marks are only allowed in Test Excel upload.')
  let total=0
  return wb.worksheets.filter(s=>s.rowCount>0).map(s=>{
   total+=s.rowCount

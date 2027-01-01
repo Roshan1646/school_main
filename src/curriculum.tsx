@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {seed,type School, type Subject} from './workspace-data'
+import {seed,type Student,type School, type Subject} from './workspace-data'
 import {plan,readSheets} from './roster'
 const core=['tamil','english','maths']
 const grades=['LKG','UKG','1','2','3','4','5','6','7','8']
@@ -8,10 +8,11 @@ export function subjectsFor(school:School,grade:string):Subject[]{
  return keys.map(id=>school.subjects.find(s=>s.id===id)??{id,name:id==='evs'?'EVS':id,max:100})
 }
 
-// This validator has no session, real roster, or persistence callbacks.
-export function practice(sheets:unknown[][][]){
+// This validator has no session, live results, or persistence callbacks.
+export function practice(sheets:unknown[][][],students:Student[]=[]){
  const db=seed()
- db.students=grades.flatMap(grade=>[1,2,3].map(n=>({id:'TEST-'+grade+'-'+n,name:'Sample '+grade+'-'+n,grade,section:n===3?'B':'A'})))
+ const demo=sheets.every(sheet=>sheet.slice(1).every(row=>String(row[0]).startsWith('TEST-')))
+ db.students=!demo?students:grades.flatMap(grade=>[1,2,3].map(n=>({id:'TEST-'+grade+'-'+n,name:'Sample '+grade+'-'+n,grade,section:n===3?'B':'A'})))
  db.results=[]
  db.exams=grades.map(grade=>({id:'sample-'+grade,grade,name:'Practice',date:'',subjects:subjectsFor(db.school,grade)}))
  const errors:string[]=[],seen=new Set<string>()
@@ -23,18 +24,18 @@ export function practice(sheets:unknown[][][]){
   seen.add(grade)
   const p=plan(db,[sheet],{grade,section:''},exam)
   errors.push(...p.errors.map(x=>x.replace('Sheet 1','Sheet '+(i+1))))
-  if(!p.errors.length&&(p.marks.length!==3||p.marks.some(r=>Object.values(r.marks).includes(null))))errors.push(grade+' · Complete all sample marks')
+  if(!p.errors.length&&(p.marks.length!==db.students.filter(s=>s.grade===grade).length||p.marks.some(r=>Object.values(r.marks).includes(null))))errors.push(grade+' · Complete all sample marks')
   count+=p.marks.length
  }
  if(!sheets.length)errors.push('Empty workbook')
  return {count,errors,classes:seen.size}
 }
 
-export function PracticeUpload({ta}:{ta:boolean}){
+export function PracticeUpload({ta,students}:{ta:boolean;students:Student[]}){
  const [report,set]=useState<ReturnType<typeof practice>>(),[busy,wait]=useState(false)
  return <section className="panel intake">
  <h2>{ta?'எக்செல் சோதனை':'Test Excel upload'}</h2>
- <p>{ta?'மாதிரிக் கோப்பை மட்டும் பயன்படுத்தவும். மதிப்பெண்கள் சேமிக்கப்படாது.':'Use the sample workbook here. This check runs on your device and cannot save or publish marks.'}</p>
+ <p>{ta?'மாதிரி மதிப்பெண்களை வகுப்புப் பட்டியலுடன் சரிபார்க்கவும். மதிப்பெண்கள் சேமிக்கப்படாது.':'Test sample marks against the class roster here. This check runs on your device and cannot save or publish marks.'}</p>
  <label className="upload-label">{busy?'…':ta?'மாதிரிக் கோப்பைத் தேர்வு செய்':'Choose sample Excel'}
  <input type="file" accept=".xlsx" disabled={busy} onChange={async e=>{
   const f=e.target.files?.[0]
@@ -43,7 +44,7 @@ export function PracticeUpload({ta}:{ta:boolean}){
   wait(true);set(undefined)
   try{
    if(f.size>5000000)throw Error()
-   set(practice(await readSheets(await f.arrayBuffer())))
+   set(practice(await readSheets(await f.arrayBuffer(),true),students))
   }catch{set({count:0,classes:0,errors:[ta?'கோப்பைச் சரிபார்க்கவும்':'Check the .xlsx file (maximum 5 MB).']})}
   finally{wait(false)}
  }}/></label>

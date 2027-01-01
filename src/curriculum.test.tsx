@@ -35,3 +35,22 @@ it('checks sample rows and rejects wrong subjects or out-of-range marks',()=>{
  expect(practice([[[...h.slice(0,-1),'Science'],r]]).errors.length).toBeGreaterThan(0)
  expect(practice([[h,[...r.slice(0,-1),101]]]).errors.length).toBeGreaterThan(0)
 })
+it('checks enrolled pupils by admission or EMIS without changing records',()=>{
+ const roster=[{id:'x',name:'Learner One',grade:'3',section:'A',admission:'0001'},{id:'y',name:'Learner Two',grade:'3',section:'B',admission:'',emis:'00555'}]
+ const h=['Admission No','EMIS','Student name','Class','Section','Tamil','English','Maths','EVS']
+ const a=['0001','','Learner One','3','A',72,81,88,91]
+ const b=['','00555','Learner Two','3','B',85,90,77,61]
+ const original=JSON.stringify(roster)
+ expect(practice([[h,a,b]],roster)).toEqual({count:2,classes:1,errors:[]})
+ expect(practice([[h,a,a]],roster).errors.length).toBeGreaterThan(0)
+ expect(practice([[h,a,['','00556',...b.slice(2)]]],roster).errors.length).toBeGreaterThan(0)
+ expect(JSON.stringify(roster)).toBe(original)
+})
+it('rejects a labelled practice sheet outside the test area',async()=>{
+ const {Workbook}=await import('exceljs')
+ const w=new Workbook()
+ w.addWorksheet('SAMPLE - LKG').addRow(['Class','EVS'])
+ const bytes=await w.xlsx.writeBuffer() as ArrayBuffer
+ await expect(readSheets(bytes)).rejects.toThrow(/Test Excel upload/)
+ expect(await readSheets(bytes,true)).toHaveLength(1)
+})
