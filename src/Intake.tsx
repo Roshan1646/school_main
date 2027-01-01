@@ -35,7 +35,7 @@ export function Intake({db,setDb,lang,exam,onMarks,onPreview}:Omit<PageProps,'t'
      const evs=sheets.some(sheet=>sheet[0]?.some(h=>String(h).trim().toLowerCase()==='evs'))
      const science=sheets.some(sheet=>sheet[0]?.some(h=>String(h).trim().toLowerCase()==='science'))
      if(evs&&science){
-      M(l('This file contains both EVS and Science classes. Use Test Excel upload for a sample. For real marks select a class assessment and upload only that class.','இக்கோப்பில் இரு பாடத்திட்டங்கள் உள்ளன. மாதிரிக்கு எக்செல் சோதனையைப் பயன்படுத்தவும். உண்மை மதிப்பெண்களுக்கு ஒரு வகுப்பை மட்டும் பதிவேற்றவும்.'))
+      M(l('Use Bulk import Excel above for a workbook with EVS and Science classes.','இக்கோப்பில் இரு பாடத்திட்டங்கள் உள்ளன. மாதிரிக்கு எக்செல் சோதனையைப் பயன்படுத்தவும். உண்மை மதிப்பெண்களுக்கு ஒரு வகுப்பை மட்டும் பதிவேற்றவும்.'))
       return
      }
     }

@@ -1,3 +1,4 @@
+import {savedSample} from './bulk'
 import type {SampleReport} from './curriculum'
 import {prepareSave,starterFor} from './family-access'
 import {SchoolActivities} from './SchoolActivities'
@@ -115,7 +116,7 @@ function AdminDashboard({db,t,lang}:PageProps){
  <section className="panel quick-actions"><h2>{l('Quick actions','விரைவு செயல்கள்')}</h2><div><Link className="secondary-button" to="/admin/students">+ {l('Add students','மாணவர்களை சேர்')}</Link><Link className="secondary-button" to="/admin/assessments">+ {l('Create assessment','தேர்வை உருவாக்கு')}</Link><Link className="primary-button" to="/admin/imports">⇧ {l('Import marks','மதிப்பெண்களை பதிவேற்று')}</Link></div></section></>
 }
 function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&PageProps){
- const [preview,onPreview]=useState<SampleReport>()
+ const [preview,onPreview]=useState<SampleReport|undefined>(()=>role==='admin'&&!props.db.results.length&&!props.db.batches.length?savedSample(props.db):undefined)
  const {db,t,lang}=props,location=useLocation(),[selectedChild,setSelectedChild]=useState('A001')
  const children=db.students.filter(s=>db.guardians.find(g=>g.id===(db.viewer??demoGuardianId))?.children.includes(s.id))
  const child=children.find(s=>s.id===selectedChild)?.id??children[0]?.id??''

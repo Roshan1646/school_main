@@ -24,3 +24,9 @@
  .slip-print p{margin:2mm 0}
 }
 .sample-note{padding:12px 16px;border-left:4px solid #be740b;background:#fff6df;color:#714609;border-radius:8px}
+.bulk-import .table-scroll{max-height:55vh;overflow:auto}
+.bulk-import th{position:sticky;top:0;z-index:1;background:#edf1f8}
+.bulk-import .panel{padding:12px;min-width:0;box-shadow:none}
+.bulk-import .contact-actions{flex-wrap:wrap}
+.marks-scroll{max-height:60vh;overflow:auto}
+.marks-scroll th{position:sticky;top:0;z-index:1;background:#edf1f8}

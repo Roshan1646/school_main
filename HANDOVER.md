@@ -93,3 +93,9 @@ The regular marks picker also recognizes labelled sample sheets and routes the e
 ## Private report preview
 
 From Reports & analytics choose the sample Excel file, or use View sample report after a successful test in Import & publish. Filter by class, section or student name. The average uses complete student percentages. Sample rows are available only in the signed-in admin tab and are discarded on refresh, sign-out or Clear preview. Published results remain separate.
+
+## Bulk import and stored sample
+
+Use Import & publish → Bulk import marks. Select an assessment group (same base name and date) and download the bulk template. Each tab covers one class and all sections. Enter marks, upload once and check the score table. Save all drafts creates one draft per populated class together. Check Saved drafts and publish each class separately from Import history. Resolve all validation errors before saving. Blank entries retain previous published scores. Use AB for absence.
+
+The preloaded school sample is stored separately in the admin-only sampleMarks field. It contains student references and fictional marks, never published results or drafts. Hide sample hides the preview. Remove stored sample deletes only the saved examples. Additional sample uploads are session-only. Keep SAMPLE - sheet labels intact. Use a fresh blank template when entering genuine results.
