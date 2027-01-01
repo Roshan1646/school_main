@@ -1,4 +1,5 @@
-import {firstLogin,activateParent,activationCode,live,configured,connect,save,revoke,read,issueFamily} from './online'
+import {SchoolActivities} from './SchoolActivities'
+import {slipCodes,activationCode,live,configured,connect,save,revoke,read,issueFamily} from './online'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import { messages, type Language, type Translation } from './locales'
@@ -17,27 +18,19 @@ function Mark({ small = false }: { small?: boolean }) {
 }
 
 function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (role: Role,id:string,password:string) => Promise<void> }) {
-  const loginLabel=live && role==='parent' ? (t.parent===messages.ta.parent ? 'கைபேசி எண் அல்லது பயனர் எண்' : 'Mobile number or login ID') : t.loginId
+  const loginLabel=live && role==='parent' ? (t.parent===messages.ta.parent ? 'கைபேசி எண் அல்லது பயனர் எண்' : 'Mobile number or login ID') : live?(t.parent===messages.ta.parent?'கைபேசி எண் அல்லது மின்னஞ்சல்':'Mobile number or email'):t.loginId
   const [id, setId] = useState('')
-  const [code,setCode]=useState(''),[next,setNext]=useState(''),[repeat,confirmNext]=useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(false)
   const [show, setShow] = useState(false)
   const [busy,setBusy]=useState(false)
-  const starting=live&&role==='parent'&&firstLogin(id,password)
   const ta=t.parent===messages.ta.parent
-  const clearActivation=()=>{setCode('');setNext('');confirmNext('')}
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!live&&(id.trim() !== demoId(role) || password !== demoPassword)) { setError(true); return }
     setBusy(true);setError(false)
     try{
-      if(starting){
-        if(next!==repeat)throw Error()
-        await activateParent(id,password,code,next)
-        clearActivation();setPassword('')
-      }
-      await onSignIn(role,id,starting?next:password)
+      await onSignIn(role,id,password)
     }catch{setError(true)}finally{setBusy(false)}
   }
   return (
@@ -67,19 +60,11 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
         <h1>{role === 'parent' ? t.parentLogin : t.adminLogin}</h1>
         <p className="muted">{role === 'parent' ? t.parentDescription : t.adminDescription}</p>
         <form onSubmit={submit}>
-          <div><label htmlFor="login-id">{loginLabel}</label><input id="login-id" value={id} onChange={e => { clearActivation();setId(e.target.value); setError(false) }} autoComplete="off" required placeholder={live?loginLabel:demoId(role)}/></div>
-          <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { clearActivation();setPassword(e.target.value); setError(false) }} autoComplete="off" required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
-          {live&&role==='parent'&&!starting&&<small>{ta?'முதல் முறை உள்நுழைய கைபேசி எண்ணின் முதல் நான்கு இலக்கங்களுடன் school சேர்க்கவும். பள்ளி வழங்கிய தனிக் குறியீடும் தேவை.':'First time? Enter the first four digits of your mobile number followed by school. You’ll also need your private code.'}</small>}
-          {starting&&<>
-            <div><label htmlFor="first-code">{ta?'பள்ளி வழங்கிய தனிக் குறியீடு':'Private activation code'}</label>
-             <input id="first-code" required autoComplete="off" maxLength={24} value={code} onChange={e=>setCode(e.target.value)}/></div>
-            <div><label htmlFor="first-new">{ta?'புதிய கடவுச்சொல் (குறைந்தது 10 எழுத்துகள்)':'New password (at least 10 characters)'}</label>
-             <input id="first-new" required type="password" autoComplete="new-password" minLength={10} value={next} onChange={e=>setNext(e.target.value)}/></div>
-            <div><label htmlFor="first-repeat">{ta?'புதிய கடவுச்சொல்லை மீண்டும் உள்ளிடவும்':'Confirm new password'}</label>
-             <input id="first-repeat" required type="password" autoComplete="new-password" value={repeat} onChange={e=>confirmNext(e.target.value)}/></div>
-          </>}
-          {error && <p role="alert" className="error">{starting?(ta?'குறியீட்டையும் புதிய கடவுச்சொற்களையும் சரிபார்க்கவும். உதவிக்கு பள்ளியைத் தொடர்பு கொள்ளவும்.':'Check your code and matching new passwords. If already activated, sign in with your new password.'):t.error}</p>}
-          <button type="submit" disabled={busy||(live&&!configured())} className="primary-button">{starting?(ta?'செயல்படுத்தி உள்நுழைக':'Activate and sign in'):t.signIn}<span aria-hidden="true">→</span></button>
+          <div><label htmlFor="login-id">{loginLabel}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="username" required placeholder={live?loginLabel:demoId(role)}/></div>
+          <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setError(false) }} autoComplete="current-password" required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
+          {live&&role==='parent'&&<small>{ta?'இந்தச் சாதனத்தில் முதலில் பள்ளி வழங்கிய குடும்ப QR அல்லது தனி இணைப்பைத் திறக்கவும்.':'On this device, open your private school link or scan your family QR first.'}</small>}
+          {error&&<p role="alert" className="error">{t.error}</p>}
+          <button type="submit" disabled={busy||(live&&!configured())} className="primary-button">{t.signIn}<span aria-hidden="true">→</span></button>
           {!live&&<button type="button" className="secondary-button" onClick={() => { setId(demoId(role)); setPassword(demoPassword); setError(false) }}>{t.fill}</button>}
         </form>
         <p className="safe-note">{live&&!configured()?'School connection pending. Sign-in is disabled.':t.noRealData}</p>
@@ -133,8 +118,9 @@ function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&Page
  const child=children.find(s=>s.id===selectedChild)?.id??children[0]?.id??''
  const root=location.pathname==='/'+role
  return <div className="portal-layout"><PortalNav role={role} lang={lang} t={t}/><main className="dashboard-shell workspace-shell"><div className="workspace-top"><p className="dashboard-demo"><span/>{t.preview}</p><button className="secondary-button signout" onClick={onSignOut}>{t.signOut}<span aria-hidden="true">↗</span></button></div>
- {role==='parent'&&<div className="child-selector"><label htmlFor="child-select">{local(lang,'Select child','குழந்தையைத் தேர்ந்தெடு')}</label><select id="child-select" value={child} onChange={e=>setSelectedChild(e.target.value)}>{children.length?children.map(s=><option key={s.id} value={s.id}>{s.name}</option>):<option value="">—</option>}</select></div>}
+ {role==='parent'&&children.length>1&&<div className="family-tabs" role="group" aria-label={local(lang,'Select child','குழந்தையைத் தேர்ந்தெடு')}>{children.map(s=><button key={s.id} aria-pressed={s.id===child} onClick={()=>setSelectedChild(s.id)}>{s.name} · {s.grade} {s.section}</button>)}</div>}
  {root&&<div className="dashboard-top"><div><p className="eyebrow">{role==='parent'?t.parent:t.admin}</p><h1>{role==='parent'?t.progress:t.overview}</h1></div></div>}
+ {root&&<SchoolActivities db={db} lang={lang} child={child} setDb={role==='admin'?props.setDb:undefined}/>}
  {role==='admin'?<Routes><Route index element={<AdminDashboard {...props}/>}/><Route path="students" element={<StudentsPage {...props}/>}/><Route path="parents" element={<ParentsPage {...props}/>}/><Route path="setup" element={<SetupPage {...props}/>}/><Route path="assessments" element={<AssessmentsPage {...props}/>}/><Route path="imports" element={<ImportsPage {...props} initialExam={(location.state as {examId?:string}|null)?.examId}/>}/><Route path="analytics" element={<AnalyticsPage {...props}/>}/><Route path="*" element={<Navigate to="/admin" replace/>}/></Routes>:<Routes><Route index element={<ParentDashboard key={child} {...props} child={child}/>}/><Route path="reports" element={<ReportsPage key={child} {...props} child={child}/>}/><Route path="notifications" element={<NotificationsPage key={child} {...props} child={child}/>}/><Route path="profile" element={<ChildrenPage {...props} child={child} setChild={setSelectedChild}/>}/><Route path="*" element={<Navigate to="/parent" replace/>}/></Routes>}
  </main></div>
 }
@@ -152,6 +138,13 @@ export function App() {
   async function signIn(role:Role,id:string,password:string){
     if(live){const result=await connect(role,id,password);auth.current={token:result.token,revision:result.revision,expires:result.expires};update(result.data)}
     setFailed(false);setSession(role);navigate('/'+role,{replace:true})
+  }
+  async function printCodes(tickets:string[]){
+    const a=auth.current
+    if(!a||session!=='admin'||failed)throw Error('Unavailable')
+    const code=await slipCodes(a.token,tickets)
+    if(a!==auth.current)throw Error('Stale')
+    return code
   }
   async function revealCode(ticket:string){
     const a=auth.current
@@ -205,7 +198,7 @@ export function App() {
     <Routes>
       <Route path="/"  element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
       {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/login/' + role} element={<Login key={role} role={role} t={t} onSignIn={signIn} />} />)}
-      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard revealCode={live&&role==='admin'?revealCode:undefined} createFamily={live&&role==='admin'?createFamily:undefined} role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
+      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard printCodes={live&&role==='admin'?printCodes:undefined} revealCode={live&&role==='admin'?revealCode:undefined} createFamily={live&&role==='admin'?createFamily:undefined} role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>

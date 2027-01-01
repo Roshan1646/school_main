@@ -128,9 +128,9 @@ describe('end-to-end demo portal flow',()=>{
     await user.click(screen.getByRole('button',{name:'Sign in'}))
     expect(screen.getByTestId('overall-score')).toHaveTextContent('84%')
     expect(screen.getByText('80/100')).toBeVisible()
-    await user.selectOptions(screen.getByLabelText('Select child'),'A002')
+    await user.click(screen.getByRole('button',{name:/Demo student B/}))
     expect(screen.getByTestId('overall-score')).toHaveTextContent('89%')
-    expect(screen.queryByRole('option',{name:'Demo student C'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button',{name:/Demo student C/})).not.toBeInTheDocument()
   })
   it('creates and searches a synthetic student',async()=>{
     const user=open('/login/admin')

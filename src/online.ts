@@ -32,15 +32,43 @@ async function post(path:string,body:unknown,token?:string){
 }
 export function read(token:string):Promise<{data:Workspace;revision:number;role:'admin'|'parent'}>{return post('/rest/v1/rpc/school_read',{},token)}
 export function revoke(token:string){return post('/auth/v1/logout?scope=local',{},token).catch(()=>{})}
+export async function slipCodes(token:string,tickets:string[]):Promise<{ticket:string;code:string}[]>{
+ return post('/rest/v1/rpc/school_login_slips',{tickets},token)
+}
+let pending=''
 export async function connect(role:string,id:string,password:string){
  const raw=id.trim().toLowerCase()
  const digits=raw.replace(/[\s-]/g,'')
  const email=role==='parent' && /^(?:\+91)?[6-9]\d{9}$/.test(digits) ? digits.slice(-10) : raw
- const {access_token:token,expires_in}=await post('/auth/v1/token?grant_type=password',{email:email.includes('@')?email:email+'@school.invalid',password})
+ let secret=''
+ if(role==='parent'&&firstLogin(id,password)){
+  const hash=/^#family=([0-9a-f]{16})$/.exec(window.location.hash)
+  if(hash){
+   pending=hash[1]
+   window.history.replaceState(window.history.state,'',location.pathname+location.search)
+  }
+  let saved=''
+  try{saved=localStorage.getItem('school.family')||''}catch{/* private browsing */}
+  secret=pending||saved
+  if(!/^[0-9a-f]{16}$/.test(secret))throw Error('Family link required')
+  const combined=password+'!F'+secret
+  if(secret!==saved){
+   // A previously used slip can sign in on a second device.
+   try{await activateParent(id,password,secret,combined)}catch{/* Auth still requires the private secret */}
+  }
+  password=combined
+ }
+ const {access_token:token,expires_in}=role==='admin'&&mobileNumber(id)
+  ?await post('/functions/v1/admin-mobile',{mobile:mobileNumber(id),password})
+  :await post('/auth/v1/token?grant_type=password',{email:email.includes('@')?email:email+'@school.invalid',password})
  if(!token)throw Error('Login failed')
  try{
  const result=await read(token)
  if(result.role!==role||!result.data)throw Error('Wrong workspace')
+ if(secret){
+  pending=''
+  try{localStorage.setItem('school.family',secret)}catch{/* reopen link next time */}
+ }
  return {...result,token,expires:Date.now()+Math.min(3600,expires_in||3600)*1000}
  }catch(err){void revoke(token);throw err}
 }
