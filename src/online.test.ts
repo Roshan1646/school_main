@@ -35,3 +35,18 @@ it('uses the admin mobile route without exposing an admin email to anonymous cli
  await connect('admin','+91 99990 00000','synthetic')
  expect(request.mock.calls[0][0]).toMatch(/admin-mobile$/)
 })
+it('keeps separate private slips on one number isolated across repeated logins',async()=>{
+ localStorage.clear()
+ vi.stubGlobal('SCHOOL_CONFIG',{url:'https://school.supabase.co',key:'sb_publishable_test'})
+ const request=vi.fn(async(path:string,_options:RequestInit)=>Response.json(path.endsWith('activate-family')?{activated:true}:path.endsWith('school_read')?{role:'parent',data:{}}:{access_token:'sample'}))
+ vi.stubGlobal('fetch',request)
+ for(const end of ['1','2']){
+  const ticket='65432100-0000-4000-8000-00000000000'+end
+  window.history.replaceState({},'','/login/parent/#family=0123456789abcde'+end+'.'+ticket)
+  await connect('parent','9999000000','9999school')
+  expect(JSON.parse(String(request.mock.calls.at(-3)![1].body)).code).toBe('0123456789abcde'+end)
+  await connect('parent','9999000000','9999school')
+  expect(JSON.parse(String(request.mock.calls.at(-2)![1].body)).email).toBe('9999000000.'+ticket+'@school.invalid')
+ }
+ localStorage.clear()
+})

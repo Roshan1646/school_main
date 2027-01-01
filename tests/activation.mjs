@@ -26,3 +26,13 @@ test('binds signup to the reserved invitation and only forwards the replacement 
  assert.deepEqual(calls[2][1],{ticket:'example',lease:'claim',account:'created'})
  assert.ok(!JSON.stringify(calls).includes(request.starter))
 })
+test('a shared mobile uses only the server-reserved child alias',async()=>{
+ const ticket='65432100-0000-4000-8000-000000000001'
+ let email
+ await activate({...request,isolated:false},async(path,body)=>{
+  if(path.endsWith('begin_activation'))return {ticket,lease:'claim',isolated:true}
+  if(path.endsWith('/users')){email=body.email;return {id:'created'}}
+  return true
+ })
+ assert.equal(email,request.mobile+'.'+ticket+'@school.invalid')
+})

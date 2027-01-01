@@ -1,3 +1,4 @@
+import {isSlip} from './online'
 import {useState,useEffect,memo} from 'react'
 import {createPortal} from 'react-dom'
 import QRCode from './qr'
@@ -32,7 +33,7 @@ export function PrintSlips({labels,printCodes,ta}:{labels:Map<string,string>;pri
   wait(true);fail(false)
   try{
    const items=await printCodes([...labels.keys()])
-   if(new Set(items.map(i=>i.ticket)).size!==labels.size||items.some(i=>!labels.has(i.ticket)||!/^[a-f0-9]{16}$/.test(i.code)))throw Error()
+   if(new Set(items.map(i=>i.ticket)).size!==labels.size||items.some(i=>!labels.has(i.ticket)||!isSlip(i.code)))throw Error()
    set(items.map(i=>({...i,label:labels.get(i.ticket)!})).sort((a,b)=>a.label.localeCompare(b.label)))
   }catch{fail(true);wait(false)}
  }

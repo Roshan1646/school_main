@@ -10,7 +10,7 @@ export async function activate(input,send){
  if(!claim?.ticket||!claim.lease)throw Error('Unavailable')
  const user=claim.recover
   ?await send('/auth/v1/admin/users/'+claim.recover,{password},'PUT')
-  :await send('/auth/v1/admin/users',{email:mobile+'@school.invalid',password,email_confirm:true,app_metadata:{school_invite:claim.ticket}})
+  :await send('/auth/v1/admin/users',{email:mobile+(claim.isolated?'.'+claim.ticket:'')+'@school.invalid',password,email_confirm:true,app_metadata:{school_invite:claim.ticket}})
  if(!user?.id||(claim.recover&&user.id!==claim.recover))throw Error('Invalid account')
  const done=await send('/rest/v1/rpc/school_finish_activation',{ticket:claim.ticket,lease:claim.lease,account:user.id})
  if(done!==true)throw Error('Not linked')

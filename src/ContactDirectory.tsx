@@ -153,12 +153,12 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
     const {s,c,mismatch,links}=row
     const existing=db.guardians.find(g=>c.phone&&g.login===c.phone)
     const pending=db.invitations?.find(g=>c.phone&&g.login===c.phone)
-    const family=existing||pending
+    const family=[...db.guardians,...db.invitations??[]].filter(g=>c.phone&&g.login===c.phone).length===1?(existing||pending):undefined
     function confirmSame(){
      if(!family||links.length||row.invitation)return
      const prompt=l('I verified this guardian may also see this child.','இந்தக் குழந்தையையும் பார்க்க பெற்றோருக்கு அனுமதி உள்ளதைச் சரிபார்த்தேன்.')
      const note=pending?l('Replace the old slip and give the new one to the family.','பழைய சீட்டுக்குப் பதில் புதிய சீட்டைக் கொடுக்கவும்.'):''
-     if(!window.confirm([family.name,c.phone,s.name,prompt,note].join('\n')))return
+     if(!window.confirm([family.name,c.phone,...family.children.map(id=>db.students.find(st=>st.id===id)?.name),s.name,prompt,note].join('\n')))return
      const id=crypto.randomUUID()
      setDb(d=>({...d,guardians:d.guardians.map(g=>g.id===existing?.id?{...g,children:[...g.children,s.id]}:g),
        invitations:d.invitations?.map(i=>i.id===pending?.id?{...i,id,children:[...i.children,s.id]}:i),
@@ -176,7 +176,7 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
       <button className="secondary-button" onClick={()=>{edit(s.id);change(c.phone)}}>{l('Edit phone','எண்ணை மாற்று')}</button>
       {(links.length>0||row.invitation)&&<button className="secondary-button" disabled={busy} onClick={()=>revokeStudent(s.id,s.name)}>{l('Revoke access','அணுகலை ரத்து செய்')}</button>}
       {c.revoked&&!links.length&&!row.invitation&&<small>{l('Revoked','ரத்து செய்யப்பட்டது')}</small>}
-      {row.invitation?<button className="secondary-button" disabled={busy||!revealCode} onClick={()=>void reveal(row.invitation!.id,c.phone)}>{l('Login slip','உள்நுழைவுச் சீட்டு')}</button>:family&&!links.length&&family.children.length>0?<button className="secondary-button" onClick={confirmSame}>{l('Confirm same guardian','ஒரே பாதுகாவலர் என உறுதிசெய்')}</button>:ready(row)&&createFamily?<button className="primary-button" disabled={busy} onClick={()=>void direct(row)}>{l('Create login','கணக்கை உருவாக்கு')}</button>:existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:!links.length&&createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
+      {row.invitation?<button className="secondary-button" disabled={busy||!revealCode} onClick={()=>void reveal(row.invitation!.id,c.phone)}>{l('Login slip','உள்நுழைவுச் சீட்டு')}</button>:family&&!links.length&&family.children.length>0?<button className="secondary-button" onClick={confirmSame}>{l('Confirm same guardian','ஒரே பாதுகாவலர் என உறுதிசெய்')}</button>:!family&&!links.length&&(existing||pending)?<small>{l('Separate logins. Manage verified accounts below.','தனி கணக்குகள். கீழே சரிபார்த்த கணக்குகளை நிர்வகிக்கவும்.')}</small>:ready(row)&&createFamily?<button className="primary-button" disabled={busy} onClick={()=>void direct(row)}>{l('Create login','கணக்கை உருவாக்கு')}</button>:existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:!links.length&&createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
      </div>
     </article>
    })}

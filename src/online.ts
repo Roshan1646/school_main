@@ -18,9 +18,10 @@ export async function activateParent(id:string,starter:string,code:string,passwo
  const result=await post('/functions/v1/activate-family',{mobile:mobileNumber(id),starter,code,password})
  if(result?.activated!==true)throw Error('Not activated')
 }
+export const isSlip=(value:string)=>/^[0-9a-f]{16}(?:\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(value)
 export async function activationCode(token:string,ticket:string):Promise<string>{
  const code=await post('/rest/v1/rpc/school_activation_code',{ticket},token)
- if(typeof code!=='string'||!/^[0-9a-f]{16}$/.test(code))throw Error('Code unavailable')
+ if(typeof code!=='string'||!isSlip(code))throw Error('Code unavailable')
  return code
 }
 async function post(path:string,body:unknown,token?:string){
@@ -39,22 +40,25 @@ let pending=''
 export async function connect(role:string,id:string,password:string){
  const raw=id.trim().toLowerCase()
  const digits=raw.replace(/[\s-]/g,'')
- const email=role==='parent' && /^(?:\+91)?[6-9]\d{9}$/.test(digits) ? digits.slice(-10) : raw
+ let email=role==='parent' && /^(?:\+91)?[6-9]\d{9}$/.test(digits) ? digits.slice(-10) : raw
  let secret=''
  if(role==='parent'&&firstLogin(id,password)){
-  const hash=/^#family=([0-9a-f]{16})$/.exec(window.location.hash)
+  const hash=/^#family=(.+)$/.exec(window.location.hash)
   if(hash){
+   if(!isSlip(hash[1]))throw Error('Invalid family link')
    pending=hash[1]
    window.history.replaceState(window.history.state,'',location.pathname+location.search)
   }
   let saved=''
   try{saved=localStorage.getItem('school.family')||''}catch{/* private browsing */}
   secret=pending||saved
-  if(!/^[0-9a-f]{16}$/.test(secret))throw Error('Family link required')
-  const combined=password+'!F'+secret
+  if(!isSlip(secret))throw Error('Family link required')
+  const [code,ticket]=secret.split('.')
+  if(ticket)email+='.'+ticket
+  const combined=password+'!F'+code
   if(secret!==saved){
    // A previously used slip can sign in on a second device.
-   try{await activateParent(id,password,secret,combined)}catch{/* Auth still requires the private secret */}
+   try{await activateParent(id,password,code,combined)}catch{/* Auth still requires the private secret */}
   }
   password=combined
  }
