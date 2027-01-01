@@ -1,3 +1,4 @@
+import {trialFamily} from './trial'
 import {savedSample} from './bulk'
 import type {SampleReport} from './curriculum'
 import {prepareSave,starterFor} from './family-access'
@@ -20,8 +21,10 @@ function Mark({ small = false }: { small?: boolean }) {
   return <span className={'brand-mark' + (small ? ' small' : '')} aria-hidden="true"><i/><i/><i/><i/></span>
 }
 
-function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (role: Role,id:string,password:string) => Promise<void> }) {
-  const loginLabel=live && role==='parent' ? (t.parent===messages.ta.parent ? 'கைபேசி எண் அல்லது பயனர் எண்' : 'Mobile number or login ID') : live?(t.parent===messages.ta.parent?'கைபேசி எண் அல்லது மின்னஞ்சல்':'Mobile number or email'):t.loginId
+function Login({ role, t, onSignIn,trial }: {trial:boolean; role: Role; t: Translation; onSignIn: (role: Role,id:string,password:string) => Promise<void> }) {
+  const exampleId=trial?'9999000000':demoId(role)
+  const examplePassword=trial?'9999school':demoPassword
+  const loginLabel=trial?(t.parent===messages.ta.parent?'கைபேசி எண்':'Mobile number'):live && role==='parent' ? (t.parent===messages.ta.parent ? 'கைபேசி எண் அல்லது பயனர் எண்' : 'Mobile number or login ID') : live?(t.parent===messages.ta.parent?'கைபேசி எண் அல்லது மின்னஞ்சல்':'Mobile number or email'):t.loginId
   const [id, setId] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(false)
@@ -30,7 +33,7 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
   const ta=t.parent===messages.ta.parent
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!live&&(id.trim() !== demoId(role) || password !== demoPassword)) { setError(true); return }
+    if (!live&&(id.trim() !== exampleId || password !== examplePassword)) { setError(true); return }
     setBusy(true);setError(false)
     try{
       await onSignIn(role,id,password)
@@ -42,7 +45,7 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
         <div className="login-copy"><div className="demo-pill"><span/>{t.demo}</div>
           <p className="hero-title">{t.hero}</p><p className="hero-description">{t.heroBody}</p>
         </div>
-        {!live&&<div className="preview-stack" aria-hidden="true">
+        {!live&&!trial&&<div className="preview-stack" aria-hidden="true">
           <div className="preview-card">
             <div className="preview-head"><div className="avatar">A</div><div><strong>{t.student}</strong><small>{t.class}</small></div><span className="mini-tag">{t.half}</span></div>
             <div className="preview-chart"><div><small>{t.overall}</small><div className="preview-score">84<span>%</span></div><span className="positive">↗ +8 {t.percentagePoints}</span></div>
@@ -56,19 +59,20 @@ function Login({ role, t, onSignIn }: { role: Role; t: Translation; onSignIn: (r
       </section>
       <section className="login-card">
         <div className="login-top"><Mark small/><div><b>{t.brand}</b><small>{t.access}</small></div></div>
-        <nav aria-label={t.access} className="role-tabs">
+        {!trial&&<nav aria-label={t.access} className="role-tabs">
           <Link to="/login/parent" aria-current={role === 'parent' ? 'page' : undefined} className={role === 'parent' ? 'active-tab' : 'tab'}>{t.parent}</Link>
           <Link to="/login/admin" aria-current={role === 'admin' ? 'page' : undefined} className={role === 'admin' ? 'active-tab' : 'tab'}>{t.admin}</Link>
-        </nav>
+        </nav>}
         <h1>{role === 'parent' ? t.parentLogin : t.adminLogin}</h1>
         <p className="muted">{role === 'parent' ? t.parentDescription : t.adminDescription}</p>
+        {trial&&<p className="sample-note">{ta?'மாதிரி உள்நுழைவு':'Test login only'} · <b>{exampleId}</b> / <b>{examplePassword}</b></p>}
         <form onSubmit={submit}>
-          <div><label htmlFor="login-id">{loginLabel}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete="username" required placeholder={live?loginLabel:demoId(role)}/></div>
-          <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setError(false) }} autoComplete="current-password" required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
+          <div><label htmlFor="login-id">{loginLabel}</label><input id="login-id" value={id} onChange={e => { setId(e.target.value); setError(false) }} autoComplete={trial?"off":"username"} required placeholder={live?loginLabel:exampleId}/></div>
+          <div><label htmlFor="password">{t.password}</label><div className="password-field"><input id="password" type={show ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setError(false) }} autoComplete={trial?"off":"current-password"} required placeholder="••••••••"/><button type="button" onClick={() => setShow(!show)} aria-label={show ? t.hidePassword : t.showPassword} className="password-toggle">{show ? '−' : '◉'}</button></div></div>
           {live&&role==='parent'&&<small>{ta?'இந்தச் சாதனத்தில் முதலில் பள்ளி வழங்கிய குடும்ப QR அல்லது தனி இணைப்பைத் திறக்கவும்.':'On this device, open your private school link or scan your family QR first.'}</small>}
           {error&&<p role="alert" className="error">{t.error}</p>}
           <button type="submit" disabled={busy||(live&&!configured())} className="primary-button">{t.signIn}<span aria-hidden="true">→</span></button>
-          {!live&&<button type="button" className="secondary-button" onClick={() => { setId(demoId(role)); setPassword(demoPassword); setError(false) }}>{t.fill}</button>}
+          {!live&&<button type="button" className="secondary-button" onClick={() => { setId(exampleId); setPassword(examplePassword); setError(false) }}>{t.fill}</button>}
         </form>
         <p className="safe-note">{live&&!configured()?'School connection pending. Sign-in is disabled.':t.noRealData}</p>
       </section>
@@ -128,8 +132,10 @@ function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&Page
  {role==='admin'?<Routes><Route index element={<AdminDashboard {...props}/>}/><Route path="students" element={<StudentsPage {...props}/>}/><Route path="parents" element={<ParentsPage {...props}/>}/><Route path="setup" element={<SetupPage {...props}/>}/><Route path="assessments" element={<AssessmentsPage {...props}/>}/><Route path="imports" element={<ImportsPage {...props} preview={preview} onPreview={onPreview} initialExam={(location.state as {examId?:string}|null)?.examId}/>}/><Route path="analytics" element={<AnalyticsPage {...props} preview={preview} onPreview={onPreview}/>}/><Route path="*" element={<Navigate to="/admin" replace/>}/></Routes>:<Routes><Route index element={<ParentDashboard key={child} {...props} child={child}/>}/><Route path="reports" element={<ReportsPage key={child} {...props} child={child}/>}/><Route path="notifications" element={<NotificationsPage key={child} {...props} child={child}/>}/><Route path="profile" element={<ChildrenPage {...props} child={child} setChild={setSelectedChild}/>}/><Route path="*" element={<Navigate to="/parent" replace/>}/></Routes>}
  </main></div>
 }
-export function App() {
-  const [db,update]=useState<Workspace>(seed)
+export function App({parentTrial=false}:{parentTrial?:boolean}={}) {
+  const trial=parentTrial&&!live
+  const roles:Role[]=trial?['parent']:['parent','admin']
+  const [db,update]=useState<Workspace>(trial?trialFamily:seed)
   const auth=useRef<{token:string;revision:number;expires:number}|null>(null)
   const [saving,setSaving]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -201,8 +207,8 @@ export function App() {
     {(failed||saving)&&<div className="save-mask" role="alert"><div className="panel">{failed?<><p>{local(language,'Save could not be confirmed. Sign in again to check the latest records before retrying.','சேமிப்பை உறுதி செய்ய முடியவில்லை. மீண்டும் உள்நுழையவும்.')}</p><button className="secondary-button" onClick={signOut}>{t.signOut}</button></>:local(language,'Saving…','சேமிக்கிறது…')}</div></div>}
     <Routes>
       <Route path="/"  element={<Navigate to={session ? '/' + session : '/login/parent'} replace />} />
-      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/login/' + role} element={<Login key={role} role={role} t={t} onSignIn={signIn} />} />)}
-      {(['parent', 'admin'] as const).map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard printCodes={live&&role==='admin'?printCodes:undefined} revealCode={live&&role==='admin'?revealCode:undefined} createFamily={live&&role==='admin'?createFamily:undefined} role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
+      {roles.map(role => <Route key={role} path={'/login/' + role} element={<Login trial={trial} key={role} role={role} t={t} onSignIn={signIn} />} />)}
+      {roles.map(role => <Route key={role} path={'/' + role + '/*'} element={session === role ? <Dashboard printCodes={live&&role==='admin'?printCodes:undefined} revealCode={live&&role==='admin'?revealCode:undefined} createFamily={live&&role==='admin'?createFamily:undefined} role={role} t={t} lang={language} db={db} setDb={setDb} onSignOut={signOut} /> : <Navigate to={'/login/' + role} replace />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>

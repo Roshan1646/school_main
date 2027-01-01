@@ -99,3 +99,9 @@ From Reports & analytics choose the sample Excel file, or use View sample report
 In Import & publish, use the Assessment or Import class selector to choose All classes. The group includes class assessments with the same base name and date. Select a single grade to enable section filtering. For All classes, use Download bulk template and Bulk import Excel. Each tab covers one class and all sections. Enter marks, upload once and check the score table. Save all drafts creates one draft per populated class together. Check Saved drafts and publish each class separately from Import history. Resolve all validation errors before saving. Blank entries retain previous published scores. Use AB for absence.
 
 The preloaded school sample is stored separately in the admin-only sampleMarks field. It contains student references and fictional marks, never published results or drafts. Hide sample hides the preview. Remove stored sample deletes only the saved examples. Additional sample uploads are session-only. Keep SAMPLE - sheet labels intact. Use a fresh blank template when entering genuine results.
+
+## Parent test
+
+Build separately with `npx vite build --mode demo --base=/parent-test/ --outDir dist-trial`. Copy only its assets directory and index.html into dist/parent-test after building the live site. Replace the config.js script in that test HTML with a meta Content-Security-Policy restricting connect-src to 'none' and form-action to 'none'. Keep the live configuration and entry points unchanged.
+
+At /parent-test/ choose Fill demo credentials and Sign in. Check Anu (3 A, 85%, Nature walk), then Kavin (7 B, 80%, Science exhibition). Sign out or reload to reset. This simulation has no school authentication or real records. Verify actual family authentication separately using a school-issued private slip.
