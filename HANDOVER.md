@@ -69,3 +69,9 @@ On the hosted project apply activities.sql and simple.sql after activation.sql. 
 5. Create assessments, import marks, resolve errors and publish. Add school-wide or class activities on School overview. Refresh by signing in again if another user changed the roster.
 
 Run npm test, node --test tests/family.mjs tests/activation.mjs and npm run build.
+
+## Changes to family access
+
+Apply the updated hosted activities.sql and then revoke.sql. The private family_links view covers Classes 1–8. A mapped phone on hold has no access to records. Review shared or conflicting numbers and confirm only authorized children. For an existing family, Confirm same guardian adds one child. Reissue a pending slip after adding children.
+
+Revoke access removes the selected child from all parent links and pending slips. Server reads enforce the change on the next request. An open screen may show previously downloaded data until refresh. Saving a verified unique replacement phone issues a fresh slip for that child. The starter password follows the new number. An existing account requires guardian verification before linking. Never reassign an old account to a different person. For recycled numbers, remove old access and arrange a secure account reset before reuse.

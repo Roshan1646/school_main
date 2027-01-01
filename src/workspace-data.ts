@@ -10,6 +10,8 @@ export type Batch = { id: string; examId: string; status: 'draft' | 'published';
 export type School = { name: string; year: string; grades: string[]; subjects: Subject[] }
 // Kept separate from student objects, which also reach parent browsers.
 export type Contact = {
+  revoked?: boolean
+  hold?: boolean
   studentId: string
   phone: string
   ending?: string

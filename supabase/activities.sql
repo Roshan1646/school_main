@@ -11,7 +11,7 @@ begin
  if exists(select 1 from school_private.members where uid=u) then
  return jsonb_build_object('role','admin','revision',v,'data',d); end if;
  select x into g from jsonb_array_elements(d->'guardians') x where x->>'id'=u::text;
- if g is null then raise insufficient_privilege; end if;
+ if g is null or coalesce(jsonb_array_length(g->'children'),0)=0 then raise insufficient_privilege; end if;
  select coalesce(jsonb_agg(x),'[]') into r from jsonb_array_elements(d->'results') x where (g->'children') ? (x->>'studentId');
  return jsonb_build_object('role','parent','revision',v,'data',jsonb_build_object(
  'activities',coalesce((select jsonb_agg(a) from jsonb_array_elements(d->'activities') a

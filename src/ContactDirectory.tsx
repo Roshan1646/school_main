@@ -1,3 +1,4 @@
+import {changePhone,revokeChild,starterFor} from './family-access'
 import {useState,useEffect,useRef} from 'react'
 import type {PageProps,LoginReceipt} from './WorkspacePages'
 import type {Contact} from './workspace-data'
@@ -33,14 +34,15 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
  const count=new Map<string,number>()
  for(const c of db.contacts??[])if(c.phone)count.set(c.phone,(count.get(c.phone)??0)+1)
  const shared=(c:Contact)=>(count.get(c.phone)??0)>1
- const ready=({c,links,invitation}:typeof rows[number])=>!invitation&&valid(c.phone)&&count.get(c.phone)===1&&
+ const ready=({c,links,invitation}:typeof rows[number])=>!c.revoked&&!c.hold&&!invitation&&valid(c.phone)&&count.get(c.phone)===1&&
    c.ending===c.phone.slice(-4)&&!links.length&&!db.guardians.some(g=>g.login===c.phone)
- const needsReview=(row:typeof rows[number])=>!row.invitation&&!row.links.length&&!ready(row)
+ const needsReview=(row:typeof rows[number])=>!row.c.revoked&&!row.invitation&&!row.links.length&&!ready(row)
  const visible=rows.filter(row=>{
   const {s,c,mismatch,links}=row
   const values=[s.name,s.emis,s.admission,s.grade+' '+s.section,c.phone,c.father,c.mother,c.guardian]
   if(grade&&s.grade!==grade||!values.join(' ').toLowerCase().includes(query.trim().toLowerCase()))return false
   switch(status){
+   case 'revoked':return !!c.revoked&&!links.length&&!row.invitation
    case 'pending':return !!row.invitation
    case 'ready':return ready(row)
    case 'exceptions':return needsReview(row)
@@ -62,18 +64,19 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
    ids.every(id=>candidates.some(row=>row.s.id===id))&&!db.guardians.some(g=>g.login===review))
  function save(){
   if(!current||phone===current.c.phone||(phone&&!valid(phone)))return
-  const old=current.c.phone
-  const revoke=current.links.some(g=>g.login===old&&!!old)
-  if(revoke&&!window.confirm(l('Remove this child from the old phone login and save the correction? Verify the new holder separately.','பழைய எண்ணின் அணுகலை நீக்கி மாற்றத்தைச் சேமிக்கவா? புதிய எண்ணைத் தனியாகச் சரிபார்க்கவும்.')))return
-  if(current.invitation&&!window.confirm(l('Changing this number cancels the pending login and code for all its selected children. Continue?','எண்ணை மாற்றினால் இந்தக் கணக்கின் குறியீடு ரத்தாகும். தொடரவா?')))return
-  setDb(d=>({...d,invitations:d.invitations?.filter(i=>i.id!==current.invitation?.id),contacts:[...(d.contacts??[]).filter(c=>c.studentId!==editing),{...current.c,phone}],
-   guardians:revoke?d.guardians.map(g=>g.login===old?{...g,children:g.children.filter(id=>id!==editing)}:g):d.guardians}))
+  if((current.links.length||current.invitation)&&!window.confirm(l('Remove this child from the old login and save the new number?','பழைய அணுகலை நீக்கி புதிய எண்ணைச் சேமிக்கவா?')))return
+  setDb(d=>changePhone(d,editing,phone))
   reset()
+ }
+ function revokeStudent(id:string,name:string){
+  if(window.confirm(name+' — '+l('Revoke access for this student? Other children keep their access.','இந்த மாணவருக்கான அணுகலை ரத்து செய்யவா? மற்ற குழந்தைகளுக்கு மாற்றமில்லை.'))){
+   setDb(d=>revokeChild(d,id))
+  }
  }
  async function reveal(ticket:string,login:string){
   if(!revealCode||busy)return
   wait(true);fail(false)
-  try{show({login,password:login.slice(0,4)+'school',code:await revealCode(ticket)})}
+  try{show({login,password:starterFor(login),code:await revealCode(ticket)})}
   catch{fail(true)}
   finally{wait(false)}
  }
@@ -120,7 +123,8 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
   </div>:current?<div className="contact-review">
    <h3>{current.s.name} · {current.s.grade} {current.s.section} · {current.s.emis||current.s.admission}</h3>
    <label>{l('Mobile number','கைபேசி எண்')}<input type="tel" inputMode="numeric" autoFocus value={phone} onChange={e=>change(e.target.value.trim())}/></label>
-   <p>{l('Use 10 digits or clear the field to remove the number. This changes only this student and grants no access.','10 இலக்கங்கள் அல்லது காலியாக விடவும். இந்த மாணவரின் எண் மட்டுமே மாறும். அணுகல் வழங்கப்படாது.')}</p>
+   <p>{l('Save only a verified guardian number. A new unique number gets a new private slip. Clear the field to remove access.','சரிபார்த்த எண்ணை மட்டும் சேமிக்கவும். புதிய தனி எண்ணுக்கு புதிய சீட்டு கிடைக்கும். அணுகலை நீக்க எண்ணை அழிக்கவும்.')}</p>
+   {valid(phone)&&phone!==current.c.phone&&!count.has(phone)&&!db.guardians.some(g=>g.login===phone)&&<p>{l('New password','புதிய கடவுச்சொல்')} <code>{starterFor(phone)}</code></p>}
    {phone&&!valid(phone)&&<p role="alert">{l('Enter 10 digits starting with 6, 7, 8 or 9.','6, 7, 8 அல்லது 9 இல் தொடங்கும் 10 இலக்கங்களை உள்ளிடவும்.')}</p>}
    {phone!==current.c.phone&&count.has(phone)&&<p>{l('Another student uses this number. Review access separately.','மற்றொரு மாணவருக்கும் இதே எண் உள்ளது. அணுகலைத் தனியாகச் சரிபார்க்கவும்.')}</p>}
    {current.links.length>0&&<p>{l('Changing this number removes this child from its old phone login. Review any other links below.','எண்ணை மாற்றினால் பழைய எண்ணின் இந்த மாணவருக்கான அணுகல் நீங்கும். மற்ற இணைப்புகளைச் சரிபார்க்கவும்.')}</p>}
@@ -135,6 +139,7 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
     <label>{l('Contact status','தொடர்பு நிலை')}<select value={status} onChange={e=>{clear();filter(e.target.value)}}>
      <option value="all">{l('All contacts','அனைத்தும்')}</option>
      <option value="pending">{l('Login slips','உள்நுழைவுச் சீட்டுகள்')}</option>
+     <option value="revoked">{l('Revoked','ரத்து செய்யப்பட்டது')}</option>
      <option value="ready">{l('Ready to create','உருவாக்கத் தயார்')}</option>
      <option value="exceptions">{l('Needs review','சரிபார்க்க வேண்டும்')}</option>
      <option value="linked">{l('Linked','இணைக்கப்பட்டது')}</option>
@@ -146,17 +151,32 @@ export function ContactDirectory({db,setDb,lang,createFamily,printCodes,revealCo
    {error&&<p role="alert">{l('Could not confirm creation. Sign in again and check existing links.','மீண்டும் உள்நுழைந்து இணைப்புகளைச் சரிபார்க்கவும்.')}</p>}
    {visible.slice(index*pageSize,(index+1)*pageSize).map(row=>{
     const {s,c,mismatch,links}=row
-    const existing=c.phone&&db.guardians.find(g=>g.login===c.phone)
+    const existing=db.guardians.find(g=>c.phone&&g.login===c.phone)
+    const pending=db.invitations?.find(g=>c.phone&&g.login===c.phone)
+    const family=existing||pending
+    function confirmSame(){
+     if(!family||links.length||row.invitation)return
+     const prompt=l('I verified this guardian may also see this child.','இந்தக் குழந்தையையும் பார்க்க பெற்றோருக்கு அனுமதி உள்ளதைச் சரிபார்த்தேன்.')
+     const note=pending?l('Replace the old slip and give the new one to the family.','பழைய சீட்டுக்குப் பதில் புதிய சீட்டைக் கொடுக்கவும்.'):''
+     if(!window.confirm([family.name,c.phone,s.name,prompt,note].join('\n')))return
+     const id=crypto.randomUUID()
+     setDb(d=>({...d,guardians:d.guardians.map(g=>g.id===existing?.id?{...g,children:[...g.children,s.id]}:g),
+       invitations:d.invitations?.map(i=>i.id===pending?.id?{...i,id,children:[...i.children,s.id]}:i),
+       contacts:d.contacts?.map(x=>x.studentId===s.id?{...x,revoked:false,hold:false}:x)}))
+    }
     return <article key={s.id} className="contact-item">
      <div><b>{s.name}</b><small>{s.grade} {s.section} · {s.emis||s.admission}</small>
       {links.length>0&&<small>{l('Linked','இணைப்பு')} · {links.map(g=>g.name).join(', ')}</small>}</div>
      <div>{[[l('Father','தந்தை'),c.father],[l('Mother','தாய்'),c.mother],[l('Guardian','பாதுகாவலர்'),c.guardian]].map(([role,value])=>value&&<small key={role}>{role} · <span>{value}</span></small>)}</div>
      <div><b>{c.phone||l('Missing phone','எண் இல்லை')}</b>
+      {needsReview(row)&&valid(c.phone)&&<small className="contact-flag">{l('Mapped · access on hold','இணைக்கப்பட்டது · அணுகல் நிலுவை')}</small>}
       {mismatch&&<small className="contact-flag">{l('Earlier ending','முந்தைய இலக்கங்கள்')} · {c.ending}</small>}
       {shared(c)&&<small>{l('Shared','பகிர்வு')} · {count.get(c.phone)}</small>}</div>
      <div className="contact-actions">
       <button className="secondary-button" onClick={()=>{edit(s.id);change(c.phone)}}>{l('Edit phone','எண்ணை மாற்று')}</button>
-      {row.invitation?<button className="secondary-button" disabled={busy||!revealCode} onClick={()=>void reveal(row.invitation!.id,c.phone)}>{l('Login slip','உள்நுழைவுச் சீட்டு')}</button>:ready(row)&&createFamily?<button className="primary-button" disabled={busy} onClick={()=>void direct(row)}>{l('Create login','கணக்கை உருவாக்கு')}</button>:existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:!links.length&&createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
+      {(links.length>0||row.invitation)&&<button className="secondary-button" disabled={busy} onClick={()=>revokeStudent(s.id,s.name)}>{l('Revoke access','அணுகலை ரத்து செய்')}</button>}
+      {c.revoked&&!links.length&&!row.invitation&&<small>{l('Revoked','ரத்து செய்யப்பட்டது')}</small>}
+      {row.invitation?<button className="secondary-button" disabled={busy||!revealCode} onClick={()=>void reveal(row.invitation!.id,c.phone)}>{l('Login slip','உள்நுழைவுச் சீட்டு')}</button>:family&&!links.length&&family.children.length>0?<button className="secondary-button" onClick={confirmSame}>{l('Confirm same guardian','ஒரே பாதுகாவலர் என உறுதிசெய்')}</button>:ready(row)&&createFamily?<button className="primary-button" disabled={busy} onClick={()=>void direct(row)}>{l('Create login','கணக்கை உருவாக்கு')}</button>:existing?<small>{l('Manage links below','கீழே இணைப்புகளை நிர்வகி')} · {existing.name}</small>:!links.length&&createFamily&&valid(c.phone)&&<button className="secondary-button" onClick={()=>{open(c.phone);select([s.id])}}>{l('Review access','அணுகல் சரிபார்ப்பு')}</button>}
      </div>
     </article>
    })}

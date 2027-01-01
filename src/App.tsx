@@ -1,3 +1,4 @@
+import {prepareSave,starterFor} from './family-access'
 import {SchoolActivities} from './SchoolActivities'
 import {slipCodes,activationCode,live,configured,connect,save,revoke,read,issueFamily} from './online'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -164,7 +165,7 @@ export function App() {
       if('invitation' in result){
         const i=result.invitation
         update(d=>({...d,invitations:[...d.invitations??[],i]}))
-        return {login:i.login,password:i.login.slice(0,4)+'school',code:await revealCode(i.id)}
+        return {login:i.login,password:starterFor(i.login),code:await revealCode(i.id)}
       }
       update(d=>({...d,guardians:[...d.guardians,result.guardian]}))
       return {login:result.guardian.login,password:result.password}
@@ -174,7 +175,7 @@ export function App() {
     if(!live){update(action);return}
     const a=auth.current
     if(!a||session!=='admin'||saving||failed)return
-    const next=typeof action==='function'?action(db):action
+    const next=prepareSave(db,typeof action==='function'?action(db):action)
     setSaving(true)
     save(a.token,a.revision,next).then(v=>{if(auth.current===a){a.revision=v;update(next)}}).catch(()=>{if(auth.current===a)setFailed(true)}).finally(()=>setSaving(false))
   }

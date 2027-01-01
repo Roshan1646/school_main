@@ -104,3 +104,26 @@ it('prints one slip per family across pages without including unapproved contact
  await vi.waitFor(()=>expect(printed).toHaveBeenCalledOnce(),{timeout:3000})
  printed.mockRestore()
 })
+it('lets the admin revoke a pending slip directly from the student row',()=>{
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+ const db={...seed(),guardians:[],contacts:[{studentId:'A001',phone}],invitations:[{id:'ticket',login:phone,name:'Family',children:['A001']}]}
+ const save=vi.fn()
+ try{
+ render(<ContactDirectory db={db} lang="en" setDb={save} createFamily={create}/>)
+ fireEvent.click(screen.getByText('Revoke access'))
+ expect(save.mock.calls[0][0](db).invitations).toEqual([])
+ }finally{confirm.mockRestore()}
+})
+it('adds a confirmed sibling to a pending family without creating a duplicate phone account',()=>{
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+ const db={...seed(),guardians:[],contacts:[{studentId:'A001',phone},{studentId:'A002',phone}],invitations:[{id:'ticket',login:phone,name:'Family',children:['A001']}]}
+ const save=vi.fn()
+ try{
+ render(<ContactDirectory db={db} lang="en" setDb={save} createFamily={create}/>)
+ fireEvent.click(screen.getByText('Confirm same guardian'))
+ const next=save.mock.calls[0][0](db)
+ expect(next.invitations).toHaveLength(1)
+ expect(next.invitations[0].children).toEqual(['A001','A002'])
+ expect(next.invitations[0].id).not.toBe('ticket')
+ }finally{confirm.mockRestore()}
+})
