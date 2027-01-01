@@ -1,3 +1,4 @@
+import {examKey,familyName} from './bulk'
 import {BulkImport} from './BulkImport'
 import {SampleAnalytics} from './SampleAnalytics'
 import {type SampleReport,PracticeUpload,subjectsFor,canSplit,splitUnusedAssessment} from './curriculum'
@@ -91,21 +92,55 @@ export function AssessmentsPage({db,setDb,lang,t}:PageProps){
 }
 export function ImportsPage({db,setDb,lang,t,initialExam,preview,onPreview}:PageProps&{initialExam?:string}){
   const l=(e:string,a:string)=>local(lang,e,a)
-  const [examId,setExamId]=useState(initialExam&&db.exams.some(e=>e.id===initialExam)?initialExam:db.exams.at(-1)?.id??'')
+  const groups=new Map<string,Exam[]>()
+  for(const e of db.exams){
+   if(e.grade==='all')continue
+   const id='bulk:'+examKey(e)
+   groups.set(id,[...groups.get(id)??[],e])
+  }
+  for(const [id,group] of groups){
+   if(group.length<2||new Set(group.map(e=>e.grade)).size!==group.length)groups.delete(id)
+   else group.sort((a,b)=>db.school.grades.indexOf(a.grade)-db.school.grades.indexOf(b.grade))
+  }
+  const [examId,setExamId]=useState(()=>{
+   if(initialExam&&db.exams.some(e=>e.id===initialExam))return initialExam
+   const last=db.exams.at(-1)
+   return last&&groups.has('bulk:'+examKey(last))?'bulk:'+examKey(last):last?.id??''
+  })
   const [rows,setRows]=useState<Preview[]|null>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState<string|null>(null)
   const exam=db.exams.find(e=>e.id===examId),valid=rows?.filter(r=>!r.errors.length).length??0
+  const bulk=groups.get(examId)
+  const groupId=bulk?examId:exam?'bulk:'+examKey(exam):''
+  const siblings=groups.get(groupId)
+  function chooseExam(id:string){
+   setConfirm(null);setExamId(id);setRows(null);setNotice('')
+  }
+  const classPicker=siblings?<label>{l('Import class','பதிவேற்ற வகுப்பு')}
+   <select value={bulk?'all':exam?.grade} onChange={e=>{
+    const target=siblings.find(x=>x.grade===e.target.value)
+    chooseExam(target?.id??groupId)
+   }}>
+    <option value="all">{t.allClasses}</option>
+    {siblings.map(e=><option key={e.id} value={e.grade}>{e.grade}</option>)}
+   </select>
+  </label>:undefined
   function split(){
    if(!exam||!canSplit(db,exam.id)||!window.confirm(l('Replace this unused assessment with one per class? Existing subjects keep their maximums. EVS defaults to 100.','இந்தப் பயன்படுத்தாத தேர்வை வகுப்பு வாரியாகப் பிரிக்கவா? சுற்றுச்சூழல் அறிவியல் 100 மதிப்பெண்கள்.')))return
    const next=splitUnusedAssessment(db,exam.id)
    const first=next.exams[db.exams.indexOf(exam)]
-   setRows(null);setConfirm(null);setNotice('');setDb(next);setExamId(first.id)
+   setDb(next);chooseExam(next.school.grades.length>1?'bulk:'+examKey(first):first.id)
   }
   function sample(bad=false){if(!exam)return;const sampleStudents=db.students.filter(s=>exam.grade==='all'||s.grade===exam.grade);setRows(validateRows(db,examId,sampleStudents.slice(0,2).map((s,i)=>[s.id,...exam.subjects.map((sub,j)=>bad&&i===0&&j===0?sub.max+1:Math.min(sub.max,Math.round(sub.max*(.8+i*.05+j*.02))))])));setNotice('')}
-  return <><PageHeading title={l('Import & publish','பதிவேற்றம் மற்றும் வெளியீடு')} subtitle={l('Upload an Excel workbook, review errors, save a draft and publish.','எக்செல் கோப்பை பதிவேற்றி, சரிபார்த்து, வரைவு சேமித்து வெளியிடவும்.')}/><Notice message={notice}/><BulkImport {...{db,setDb,lang,t,preview,onPreview,initialExam}}/><section className="panel import-panel"><h2>{l('Single class or section','தனி வகுப்பு அல்லது பிரிவு')}</h2><div className="steps-strip">{[l('Choose assessment','தேர்வை தேர்ந்தெடு'),l('Validate file','கோப்பை சரிபார்'),l('Save draft','வரைவு சேமி'),l('Publish','வெளியிடு')].map((s,i)=><div key={s} className={i===0||i===1&&rows?'current':''}><span>{i+1}</span>{s}</div>)}</div><label>{t.assessmentFilter}<select disabled={busy} value={examId} onChange={e=>{setConfirm(null);setExamId(e.target.value);setRows(null);setNotice('')}}>{db.exams.map(e=><option key={e.id} value={e.id}>{examName(e,t)}</option>)}</select></label> {exam&&canSplit(db,exam.id)&&!rows&&<div className="panel">
+  return <><PageHeading title={l('Import & publish','பதிவேற்றம் மற்றும் வெளியீடு')} subtitle={l('Upload an Excel workbook, review errors, save a draft and publish.','எக்செல் கோப்பை பதிவேற்றி, சரிபார்த்து, வரைவு சேமித்து வெளியிடவும்.')}/><Notice message={notice}/><section className="panel import-panel"><h2>{l('Import marks','மதிப்பெண் பதிவேற்றம்')}</h2><div className="steps-strip">{[l('Choose assessment','தேர்வை தேர்ந்தெடு'),l('Validate file','கோப்பை சரிபார்'),l('Save draft','வரைவு சேமி'),l('Publish','வெளியிடு')].map((s,i)=><div key={s} className={i===0||i===1&&rows?'current':''}><span>{i+1}</span>{s}</div>)}</div><label>{t.assessmentFilter}<select disabled={busy} value={examId} onChange={e=>chooseExam(e.target.value)}>
+    {[...groups].map(([id,g])=><option key={id} value={id}>{familyName(g[0])} · {t.allClasses} ({g.length}) · {g[0].date}</option>)}
+    {db.exams.map(e=><option key={e.id} value={e.id}>{examName(e,t)}</option>)}
+  </select></label>
+  {bulk&&<BulkImport key={examId} selected={bulk} {...{db,setDb,lang,t,preview,onPreview,classPicker}}/>}
+ {exam&&canSplit(db,exam.id)&&!rows&&<div className="panel">
    <p>{l('For real marks, separate LKG–3 (EVS) from Classes 4–8 (Science and Social Science). No split is needed to test the sample.','உண்மை மதிப்பெண்களுக்கு வகுப்பு வாரியாகப் பிரிக்கவும். மாதிரிச் சோதனைக்கு இது தேவையில்லை.')}</p>
    <button type="button" className="secondary-button" onClick={split}>{l('Split assessment by class','வகுப்பு வாரியாகப் பிரி')}</button>
-  </div>}{exam&&<><Intake key={exam.id+":"+db.batches.length} {...{db,setDb,lang,exam,onPreview}} onMarks={r=>{setRows(r.length?r:null);setConfirm(null);setNotice('')}}/><div className="action-row">{!live&&<><button disabled={busy} className="secondary-button" onClick={()=>sample()}>{l('Load valid sample','மாதிரி தரவை காட்டு')}</button><button disabled={busy} className="text-button" onClick={()=>sample(true)}>{l('Try error sample','பிழை மாதிரி')}</button></>}</div></>}</section>
-  {!exam&&<Link className="secondary-button" to="/admin/assessments">{l('Create an assessment first','முதலில் தேர்வை உருவாக்கவும்')}</Link>}{rows&&exam&&<section className="panel"><div className="panel-heading"><div><h2>{l('Validation preview','சரிபார்ப்பு முன்னோட்டம்')}</h2><p>{valid} {l('valid','சரி')} · {rows.length-valid} {l('errors','பிழைகள்')}</p></div><button className="primary-button" disabled={!rows.length||valid!==rows.length} onClick={()=>{setDb(d=>saveDraft(d,examId,rows));setRows(null);setNotice(l('Draft saved. Publish when ready.','வரைவு சேமிக்கப்பட்டது. தயாரானதும் வெளியிடவும்.'))}}>{l('Save draft','வரைவு சேமி')}</button></div><div className="table-scroll"><table><thead><tr><th>ID</th>{exam.subjects.map(s=><th key={s.id}>{subjectName(s,t)}</th>)}<th>{t.status}</th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td>{db.students.find(s=>s.id===r.studentId)?.name} · {displayId(db.students.find(s=>s.id===r.studentId)!)}</td>{exam.subjects.map(s=><td key={s.id}>{(()=>{const prev=db.results.find(x=>x.studentId===r.studentId&&x.examId===exam.id)?.marks[s.id];return prev!=null&&prev!==r.marks[s.id]?<del>{markText(prev,s.max)} </del>:null})()}{markText(r.marks[s.id],s.max)}</td>)}<td className={r.errors.length?'error-text':'positive'}>{r.errors.join('; ')||l('Valid','சரி')}</td></tr>)}</tbody></table></div>{!rows.length&&<Empty text={l('No data rows.','தரவு இல்லை.')}/>}</section>}
+  </div>}{exam&&<><Intake key={exam.id+":"+db.batches.length} {...{db,setDb,lang,exam,onPreview,classPicker}} onMarks={r=>{setRows(r.length?r:null);setConfirm(null);setNotice('')}}/><div className="action-row">{!live&&<><button disabled={busy} className="secondary-button" onClick={()=>sample()}>{l('Load valid sample','மாதிரி தரவை காட்டு')}</button><button disabled={busy} className="text-button" onClick={()=>sample(true)}>{l('Try error sample','பிழை மாதிரி')}</button></>}</div></>}</section>
+  {!exam&&!bulk&&<Link className="secondary-button" to="/admin/assessments">{l('Create an assessment first','முதலில் தேர்வை உருவாக்கவும்')}</Link>}{rows&&exam&&<section className="panel"><div className="panel-heading"><div><h2>{l('Validation preview','சரிபார்ப்பு முன்னோட்டம்')}</h2><p>{valid} {l('valid','சரி')} · {rows.length-valid} {l('errors','பிழைகள்')}</p></div><button className="primary-button" disabled={!rows.length||valid!==rows.length} onClick={()=>{setDb(d=>saveDraft(d,examId,rows));setRows(null);setNotice(l('Draft saved. Publish when ready.','வரைவு சேமிக்கப்பட்டது. தயாரானதும் வெளியிடவும்.'))}}>{l('Save draft','வரைவு சேமி')}</button></div><div className="table-scroll"><table><thead><tr><th>ID</th>{exam.subjects.map(s=><th key={s.id}>{subjectName(s,t)}</th>)}<th>{t.status}</th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td>{db.students.find(s=>s.id===r.studentId)?.name} · {displayId(db.students.find(s=>s.id===r.studentId)!)}</td>{exam.subjects.map(s=><td key={s.id}>{(()=>{const prev=db.results.find(x=>x.studentId===r.studentId&&x.examId===exam.id)?.marks[s.id];return prev!=null&&prev!==r.marks[s.id]?<del>{markText(prev,s.max)} </del>:null})()}{markText(r.marks[s.id],s.max)}</td>)}<td className={r.errors.length?'error-text':'positive'}>{r.errors.join('; ')||l('Valid','சரி')}</td></tr>)}</tbody></table></div>{!rows.length&&<Empty text={l('No data rows.','தரவு இல்லை.')}/>}</section>}
   <section className="panel"><h2>{l('Import history','பதிவேற்ற வரலாறு')}</h2>{confirm&&<p className="safe-note">{l('Publishing replaces any existing result for the same assessment and student.','வெளியீடு அதே தேர்வு மற்றும் மாணவரின் முந்தைய முடிவை மாற்றும்.')}</p>}{db.batches.length?<div className="table-scroll"><table><thead><tr><th>{l('Batch','தொகுதி')}</th><th>{t.assessmentFilter}</th><th>{l('Rows','வரிசைகள்')}</th><th>{t.status}</th><th>{l('Action','செயல்')}</th></tr></thead><tbody>{db.batches.map(b=><tr key={b.id}><td>{b.id}</td><td>{examName(db.exams.find(e=>e.id===b.examId)!,t)}</td><td>{b.rows.length}</td><td><span className={b.status==='published'?'status-pill':'draft-pill'}>{b.status==='published'?t.publishedLabel:!b.rows.length?l('Superseded','மாற்றப்பட்டது'):l('Draft','வரைவு')}</span></td><td>{b.status==='draft'&&b.rows.length>0&&(confirm===b.id?<div className="action-row"><button className="primary-button" onClick={()=>{setDb(d=>publishBatch(d,b.id));setConfirm(null);setNotice(l('Results published to linked parents.','மதிப்பெண்கள் பெற்றோருக்கு வெளியிடப்பட்டன.'))}}>{l('Confirm publish','வெளியீட்டை உறுதி செய்')}</button><button className="text-button" onClick={()=>setConfirm(null)}>{l('Cancel','ரத்து')}</button></div>:<button className="secondary-button" onClick={()=>setConfirm(b.id)}>{l('Publish','வெளியிடு')}</button>)}</td></tr>)}</tbody></table></div>:<Empty text={l('No imports yet.','பதிவேற்றங்கள் இல்லை.')}/>}</section></>
 }
 export function AnalyticsPage({db,lang,t,preview,onPreview}:PageProps){

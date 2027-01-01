@@ -47,3 +47,18 @@ it('shows saved example scores directly on import, then previews real marks befo
  fireEvent.click(await screen.findByText(/Save all drafts/))
  expect(save).toHaveBeenCalledOnce()
 })
+it('defaults to all classes in the assessment panel and switches either way from Import class',()=>{
+ const data={...db,exams:db.school.grades.map(grade=>({grade,id:grade,name:'Quarterly Examination · '+grade,date:'2027-01-01',subjects:subjectsFor(db.school,grade)}))}
+ render(<MemoryRouter><ImportsPage db={data} setDb={vi.fn()} t={messages.en} lang="en"/></MemoryRouter>)
+ expect(screen.getByLabelText('Assessment')).toHaveDisplayValue(/Quarterly Examination · All classes/)
+ expect(screen.getByLabelText('Import class')).toHaveDisplayValue('All classes')
+ expect(screen.getAllByLabelText('Import class')).toHaveLength(1)
+ expect(screen.getByLabelText('Bulk import Excel')).toBeEnabled()
+ fireEvent.change(screen.getByLabelText('Import class'),{target:{value:'8'}})
+ expect(screen.getByLabelText('Assessment')).toHaveDisplayValue('Quarterly Examination · 8')
+ expect(screen.getByLabelText('Import section')).toBeEnabled()
+ expect(screen.getByLabelText('Choose Excel file')).toBeEnabled()
+ fireEvent.change(screen.getByLabelText('Import class'),{target:{value:'all'}})
+ expect(screen.getByLabelText('Bulk import Excel')).toBeEnabled()
+ expect(screen.getByText('Download bulk template')).toBeVisible()
+})

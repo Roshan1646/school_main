@@ -5,7 +5,7 @@ import type {PageProps} from './WorkspacePages'
 import {type Exam,type Preview,saveDraft} from './workspace-data'
 import {applyStudents,admission,displayId,inScope,plan,readWorkbook,readSheets,templateBytes,type Scope} from './roster'
 
-export function Intake({db,setDb,lang,exam,onMarks,onPreview}:Omit<PageProps,'t'>&{exam?:Exam;onMarks?:(r:Preview[])=>void}){
+export function Intake({db,setDb,lang,exam,onMarks,onPreview,classPicker}:Omit<PageProps,'t'>&{classPicker?:React.ReactNode;exam?:Exam;onMarks?:(r:Preview[])=>void}){
  const l=(en:string,ta:string)=>lang==='ta'?ta:en
  const fixed=exam&&exam.grade!=='all'?exam.grade:''
  const [grade,G]=useState(fixed),[section,S]=useState(''),[busy,B]=useState(false)
@@ -58,8 +58,8 @@ export function Intake({db,setDb,lang,exam,onMarks,onPreview}:Omit<PageProps,'t'
  <div className="panel-heading"><h2>{exam?l('Upload marks workbook','மதிப்பெண் பதிவேற்றம்'):l('Import students','மாணவர் பதிவேற்றம்')}</h2>
  <span className="status-pill">{!grade?l('Whole school','முழுப் பள்ளி'):grade+(scope.section?' · '+scope.section:'')} · {list.length} {l('enrolled','மாணவர்கள்')}</span></div>
  <div className="filter-row">
- <label>{l('Import class','பதிவேற்ற வகுப்பு')}<select disabled={busy||!!fixed} value={grade} onChange={e=>{G(e.target.value);S('');reset()}}>
- <option value="">{l('All classes','அனைத்து வகுப்புகள்')}</option>{db.school.grades.map(g=><option key={g}>{g}</option>)}</select></label>
+ {classPicker??( <label>{l('Import class','பதிவேற்ற வகுப்பு')}<select disabled={busy||!!fixed} value={grade} onChange={e=>{G(e.target.value);S('');reset()}}>
+ <option value="">{l('All classes','அனைத்து வகுப்புகள்')}</option>{db.school.grades.map(g=><option key={g}>{g}</option>)}</select></label>)}
  <label>{l('Import section','பதிவேற்றப் பிரிவு')}<input list="room-list" disabled={busy||!grade} placeholder={l('All sections','அனைத்து பிரிவுகள்')} value={section} onChange={e=>{S(e.target.value);reset()}}/></label>
  <datalist id="room-list">{[...new Set(db.students.filter(s=>s.grade===grade).map(s=>s.section))].map(v=><option key={v}>{v}</option>)}</datalist>
  <button disabled={busy} className="secondary-button" onClick={()=>void fileAction()}>{l('Download Excel template','எக்செல் மாதிரியை பதிவிறக்கு')}</button>
