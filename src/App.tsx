@@ -1,3 +1,4 @@
+import type {SampleReport} from './curriculum'
 import {prepareSave,starterFor} from './family-access'
 import {SchoolActivities} from './SchoolActivities'
 import {slipCodes,activationCode,live,configured,connect,save,revoke,read,issueFamily} from './online'
@@ -114,6 +115,7 @@ function AdminDashboard({db,t,lang}:PageProps){
  <section className="panel quick-actions"><h2>{l('Quick actions','விரைவு செயல்கள்')}</h2><div><Link className="secondary-button" to="/admin/students">+ {l('Add students','மாணவர்களை சேர்')}</Link><Link className="secondary-button" to="/admin/assessments">+ {l('Create assessment','தேர்வை உருவாக்கு')}</Link><Link className="primary-button" to="/admin/imports">⇧ {l('Import marks','மதிப்பெண்களை பதிவேற்று')}</Link></div></section></>
 }
 function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&PageProps){
+ const [preview,onPreview]=useState<SampleReport>()
  const {db,t,lang}=props,location=useLocation(),[selectedChild,setSelectedChild]=useState('A001')
  const children=db.students.filter(s=>db.guardians.find(g=>g.id===(db.viewer??demoGuardianId))?.children.includes(s.id))
  const child=children.find(s=>s.id===selectedChild)?.id??children[0]?.id??''
@@ -122,7 +124,7 @@ function Dashboard({role,onSignOut,...props}:{role:Role;onSignOut:()=>void}&Page
  {role==='parent'&&children.length>1&&<div className="family-tabs" role="group" aria-label={local(lang,'Select child','குழந்தையைத் தேர்ந்தெடு')}>{children.map(s=><button key={s.id} aria-pressed={s.id===child} onClick={()=>setSelectedChild(s.id)}>{s.name} · {s.grade} {s.section}</button>)}</div>}
  {root&&<div className="dashboard-top"><div><p className="eyebrow">{role==='parent'?t.parent:t.admin}</p><h1>{role==='parent'?t.progress:t.overview}</h1></div></div>}
  {root&&<SchoolActivities db={db} lang={lang} child={child} setDb={role==='admin'?props.setDb:undefined}/>}
- {role==='admin'?<Routes><Route index element={<AdminDashboard {...props}/>}/><Route path="students" element={<StudentsPage {...props}/>}/><Route path="parents" element={<ParentsPage {...props}/>}/><Route path="setup" element={<SetupPage {...props}/>}/><Route path="assessments" element={<AssessmentsPage {...props}/>}/><Route path="imports" element={<ImportsPage {...props} initialExam={(location.state as {examId?:string}|null)?.examId}/>}/><Route path="analytics" element={<AnalyticsPage {...props}/>}/><Route path="*" element={<Navigate to="/admin" replace/>}/></Routes>:<Routes><Route index element={<ParentDashboard key={child} {...props} child={child}/>}/><Route path="reports" element={<ReportsPage key={child} {...props} child={child}/>}/><Route path="notifications" element={<NotificationsPage key={child} {...props} child={child}/>}/><Route path="profile" element={<ChildrenPage {...props} child={child} setChild={setSelectedChild}/>}/><Route path="*" element={<Navigate to="/parent" replace/>}/></Routes>}
+ {role==='admin'?<Routes><Route index element={<AdminDashboard {...props}/>}/><Route path="students" element={<StudentsPage {...props}/>}/><Route path="parents" element={<ParentsPage {...props}/>}/><Route path="setup" element={<SetupPage {...props}/>}/><Route path="assessments" element={<AssessmentsPage {...props}/>}/><Route path="imports" element={<ImportsPage {...props} preview={preview} onPreview={onPreview} initialExam={(location.state as {examId?:string}|null)?.examId}/>}/><Route path="analytics" element={<AnalyticsPage {...props} preview={preview} onPreview={onPreview}/>}/><Route path="*" element={<Navigate to="/admin" replace/>}/></Routes>:<Routes><Route index element={<ParentDashboard key={child} {...props} child={child}/>}/><Route path="reports" element={<ReportsPage key={child} {...props} child={child}/>}/><Route path="notifications" element={<NotificationsPage key={child} {...props} child={child}/>}/><Route path="profile" element={<ChildrenPage {...props} child={child} setChild={setSelectedChild}/>}/><Route path="*" element={<Navigate to="/parent" replace/>}/></Routes>}
  </main></div>
 }
 export function App() {

@@ -89,3 +89,7 @@ For live entry, create an assessment for a single class or select All classes to
 Test Excel upload also checks a complete class roster with sample marks. Use one sheet per class with all sections and one row per enrolled student. Label sample sheets SAMPLE - followed by the class. The regular import rejects sheets with that prefix. Never distribute a roster workbook to families or use sample marks as real scores.
 
 The regular marks picker also recognizes labelled sample sheets and routes the entire workbook to local validation. This path cannot create drafts or publish marks. For a legacy all-class exam with no results or batches, Split assessment by class replaces it with a separate exam for each grade after confirmation. It preserves existing subject maximums and defaults a new EVS subject to 100.
+
+## Private report preview
+
+From Reports & analytics choose the sample Excel file, or use View sample report after a successful test in Import & publish. Filter by class, section or student name. The average uses complete student percentages. Sample rows are available only in the signed-in admin tab and are discarded on refresh, sign-out or Clear preview. Published results remain separate.

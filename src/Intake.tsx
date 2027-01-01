@@ -5,7 +5,7 @@ import type {PageProps} from './WorkspacePages'
 import {type Exam,type Preview,saveDraft} from './workspace-data'
 import {applyStudents,admission,displayId,inScope,plan,readWorkbook,readSheets,templateBytes,type Scope} from './roster'
 
-export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:Exam;onMarks?:(r:Preview[])=>void}){
+export function Intake({db,setDb,lang,exam,onMarks,onPreview}:Omit<PageProps,'t'>&{exam?:Exam;onMarks?:(r:Preview[])=>void}){
  const l=(en:string,ta:string)=>lang==='ta'?ta:en
  const fixed=exam&&exam.grade!=='all'?exam.grade:''
  const [grade,G]=useState(fixed),[section,S]=useState(''),[busy,B]=useState(false)
@@ -18,13 +18,14 @@ export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:E
   reset();B(true)
   try{
    if(file){
+    onPreview?.(undefined)
     if(file.size>5000000)throw Error('Maximum 5 MB')
     const bytes=await file.arrayBuffer()
     const {sheets,sample}=exam?await readWorkbook(bytes):{sheets:await readSheets(bytes),sample:false}
     const demo=sheets.some(sheet=>sheet.slice(1).some(row=>/^TEST-(LKG|UKG|[1-8])-\d+$/i.test(String(row[0]))))
     if(exam&&(sample||demo)){
      T(true)
-     const report=practice(sheets,db.students)
+     const report=practice(sheets,db.students,onPreview)
      M(report.errors.length?report.errors.slice(0,6).join(' · '):l(
       report.classes+' classes · '+report.count+' valid sample rows · Nothing saved',
       report.classes+' வகுப்புகள் · '+report.count+' மாதிரி மாணவர்கள் · சேமிக்கப்படவில்லை'))
