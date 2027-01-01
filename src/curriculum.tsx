@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {seed,type Student,type School, type Subject} from './workspace-data'
+import {seed,type Workspace,type Student,type School, type Subject} from './workspace-data'
 import {plan,readSheets} from './roster'
 const core=['tamil','english','maths']
 const grades=['LKG','UKG','1','2','3','4','5','6','7','8']
@@ -50,4 +50,17 @@ export function PracticeUpload({ta,students}:{ta:boolean;students:Student[]}){
  }}/></label>
  {report&&(report.errors.length?<div role="alert">{report.errors.slice(0,6).map((e,i)=><p key={i}>{e}</p>)}</div>:<b role="status">{ta?report.classes+' வகுப்புகள் · '+report.count+' மாதிரி மாணவர்கள் · சேமிக்கப்படவில்லை':report.classes+' classes · '+report.count+' valid sample rows · Nothing saved'}</b>)}
  </section>
+}
+
+export function canSplit(db:Workspace,id:string){
+ return db.exams.some(e=>e.id===id&&e.grade==='all')&&
+  !db.batches.some(b=>b.examId===id)&&!db.results.some(r=>r.examId===id)
+}
+
+export function splitUnusedAssessment(db:Workspace,id:string):Workspace{
+ if(!canSplit(db,id))throw Error('Only unused all-class assessments can be split')
+ const source=db.exams.find(e=>e.id===id)!
+ const classes=db.school.grades.map(grade=>({...source,id:crypto.randomUUID(),grade,name:source.name+' · '+grade,
+  subjects:subjectsFor(db.school,grade).map(s=>source.subjects.find(old=>old.id===s.id)??s)}))
+ return {...db,exams:db.exams.flatMap(e=>e.id===id?classes:[e])}
 }

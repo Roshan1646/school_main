@@ -1,23 +1,44 @@
+import {practice} from './curriculum'
 import {markEdit,historyFor,priorDraft} from './admin-edit'
 import {useState} from 'react'
 import type {PageProps} from './WorkspacePages'
 import {type Exam,type Preview,saveDraft} from './workspace-data'
-import {applyStudents,admission,displayId,inScope,plan,readSheets,templateBytes,type Scope} from './roster'
+import {applyStudents,admission,displayId,inScope,plan,readWorkbook,readSheets,templateBytes,type Scope} from './roster'
 
 export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:Exam;onMarks?:(r:Preview[])=>void}){
  const l=(en:string,ta:string)=>lang==='ta'?ta:en
  const fixed=exam&&exam.grade!=='all'?exam.grade:''
  const [grade,G]=useState(fixed),[section,S]=useState(''),[busy,B]=useState(false)
+ const [testing,T]=useState(false)
  const [review,R]=useState<ReturnType<typeof plan>>(),[msg,M]=useState('')
  const scope={grade,section:section.trim().toUpperCase()}
  const list=db.students.filter(s=>inScope(s,scope))
- function reset(){R(undefined);M('');onMarks?.([])}
+ function reset(){T(false);R(undefined);M('');onMarks?.([])}
  async function fileAction(file?:File){
   reset();B(true)
   try{
    if(file){
     if(file.size>5000000)throw Error('Maximum 5 MB')
-    const p=plan(db,await readSheets(await file.arrayBuffer()),scope,exam)
+    const bytes=await file.arrayBuffer()
+    const {sheets,sample}=exam?await readWorkbook(bytes):{sheets:await readSheets(bytes),sample:false}
+    const demo=sheets.some(sheet=>sheet.slice(1).some(row=>/^TEST-(LKG|UKG|[1-8])-\d+$/i.test(String(row[0]))))
+    if(exam&&(sample||demo)){
+     T(true)
+     const report=practice(sheets,db.students)
+     M(report.errors.length?report.errors.slice(0,6).join(' · '):l(
+      report.classes+' classes · '+report.count+' valid sample rows · Nothing saved',
+      report.classes+' வகுப்புகள் · '+report.count+' மாதிரி மாணவர்கள் · சேமிக்கப்படவில்லை'))
+     return
+    }
+    if(exam){
+     const evs=sheets.some(sheet=>sheet[0]?.some(h=>String(h).trim().toLowerCase()==='evs'))
+     const science=sheets.some(sheet=>sheet[0]?.some(h=>String(h).trim().toLowerCase()==='science'))
+     if(evs&&science){
+      M(l('This file contains both EVS and Science classes. Use Test Excel upload for a sample. For real marks select a class assessment and upload only that class.','இக்கோப்பில் இரு பாடத்திட்டங்கள் உள்ளன. மாதிரிக்கு எக்செல் சோதனையைப் பயன்படுத்தவும். உண்மை மதிப்பெண்களுக்கு ஒரு வகுப்பை மட்டும் பதிவேற்றவும்.'))
+      return
+     }
+    }
+    const p=plan(db,sheets,scope,exam)
     R(p)
     if(!p.errors.length)onMarks?.(p.marks)
     if(exam&&!p.errors.length&&!p.marks.length)M(l('No marks entered.','மதிப்பெண்கள் இல்லை.'))
@@ -43,7 +64,7 @@ export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:E
  <button disabled={busy} className="secondary-button" onClick={()=>void fileAction()}>{l('Download Excel template','எக்செல் மாதிரியை பதிவிறக்கு')}</button>
  <label className="upload-label">{busy?'…':l('Choose Excel file','எக்செல் தேர்வு')}<input type="file" disabled={busy} accept=".xlsx" onChange={e=>{const f=e.target.files?.[0];if(f)void fileAction(f);e.target.value=''}}/></label>
  </div>
- <p>{l('Use Admission No or EMIS as text. Select a class and optionally a section to fill missing values. All sheets · XLSX · 5 MB.','சேர்க்கை எண் அல்லது EMIS எண்ணை உரையாக உள்ளிடவும். வகுப்பு மற்றும் பிரிவை தேர்வு செய்யலாம். அனைத்து தாள்கள் · XLSX · 5 MB.')}</p>
+ <p>{l('Use Admission No or EMIS as text. Select a class and optionally a section to fill missing values. All sheets must match the selected assessment. XLSX · 5 MB.','சேர்க்கை எண் அல்லது EMIS எண்ணை உரையாக உள்ளிடவும். வகுப்பு மற்றும் பிரிவை தேர்வு செய்யலாம். அனைத்து தாள்கள் · XLSX · 5 MB.')}</p>
  {exam&&<p>{l('Blank keeps the previous mark. Enter AB for absence.','காலி செல்கள் பழைய மதிப்பெண்ணை மாற்றாது. வரவில்லை எனில் AB.')}</p>}
  {msg&&<p role="status">{msg}</p>}
  {review&&<div className="review">
@@ -55,7 +76,7 @@ export function Intake({db,setDb,lang,exam,onMarks}:Omit<PageProps,'t'>&{exam?:E
  R(undefined);M(l('Import submitted','பதிவேற்றம் அனுப்பப்பட்டது'))
  }}>{l('Confirm import','உறுதி செய்')}</button></>}
  <button className="text-button" onClick={reset}>{l('Cancel','ரத்து')}</button></div>}
- {exam&&!busy&&!review&&<Manual key={JSON.stringify(scope)} {...{db,setDb,lang,exam,scope}}/>}
+ {exam&&!busy&&!testing&&!review&&<Manual key={JSON.stringify(scope)} {...{db,setDb,lang,exam,scope}}/>}
  </section>
 }
 

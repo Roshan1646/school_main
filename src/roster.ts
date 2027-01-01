@@ -87,18 +87,24 @@ export async function templateBytes(db:Workspace,scope:Scope,exam?:Exam){
  sheet.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF125B58'}}})
  return wb.xlsx.writeBuffer()
 }
-export async function readSheets(bytes:ArrayBuffer,practiceOnly=false){
+export async function readWorkbook(bytes:ArrayBuffer){
  if(bytes.byteLength>5_000_000)throw Error('Maximum 5 MB')
  const {Workbook}=await import('exceljs')
  const wb=new Workbook()
  await wb.xlsx.load(bytes)
- if(!practiceOnly&&wb.worksheets.some(sheet=>/^SAMPLE *-/i.test(sheet.name)))throw Error('Sample marks are only allowed in Test Excel upload.')
+ const sample=wb.worksheets.some(sheet=>/^SAMPLE *-/i.test(sheet.name))
  let total=0
- return wb.worksheets.filter(s=>s.rowCount>0).map(s=>{
+ const sheets=wb.worksheets.filter(s=>s.rowCount>0).map(s=>{
   total+=s.rowCount
   if(total>5100||s.columnCount>100)throw Error('Maximum 5,100 rows including headers and 100 columns')
   return Array.from({length:s.rowCount},(_,n)=>Array.from({length:s.columnCount},(_,i)=>s.getRow(n+1).getCell(i+1).value))
  })
+ return {sheets,sample}
+}
+export async function readSheets(bytes:ArrayBuffer,practiceOnly=false){
+ const {sheets,sample}=await readWorkbook(bytes)
+ if(!practiceOnly&&sample)throw Error('Sample marks are only allowed in Test Excel upload.')
+ return sheets
 }
 export function applyStudents(db:Workspace,changes:Student[]):Workspace{
  const byId=new Map(changes.map(s=>[s.id,s]))
