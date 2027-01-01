@@ -79,3 +79,9 @@ Revoke access removes the selected child from all parent links and pending slips
 ## Separate slips for shared numbers
 
 Apply shared-slips.sql after activation.sql and deploy the matching activate-family function and client together. Each isolated invitation uses a separate Auth identity even when the mobile number is shared. The mobile number and password format on the login screen remain unchanged. The private link identifies the authorized account. On a shared device open the intended student's own slip to switch accounts. Never infer permission for all children from the phone number. Hand each slip directly to the authorized guardian, especially when earlier phone records differ. Confirm the student name and identifier on the slip. Do not post slips in groups.
+
+## Class subjects and practice upload
+
+Open Import & publish and use Test Excel upload with School-Connect-Sample-Marks.xlsx. The practice validator uses an isolated sample roster, runs locally and cannot write school records. An unchanged sample should show 10 classes and 30 valid rows. For an error check, replace a mark with 101. AB means absent and 0 means zero.
+
+For live entry, create an assessment for a single class or select All classes to create a separate assessment for each grade. LKG through Class 3 have Tamil, English, Maths and EVS. Classes 4 through 8 replace EVS with Science and Social Science. Set the marks maximums on the assessment form. Previous exams retain the subjects originally saved. Download the selected assessment's Excel template for real students. Select the correct class and section before importing. Review and save a draft before publishing.
