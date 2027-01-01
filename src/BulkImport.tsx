@@ -1,0 +1,71 @@
+import {useEffect,useState} from 'react'
+import {bulkTemplate,commitBulk,readBulk,reportRows,savedSample,type ImportPlan} from './bulk'
+import {SampleAnalytics} from './SampleAnalytics'
+import type {PageProps} from './WorkspacePages'
+import {Link} from 'react-router-dom'
+
+import type {Exam} from './workspace-data'
+
+export function BulkImport({db,setDb,lang,t,preview,onPreview,selected,classPicker}:PageProps&{selected:Exam[];classPicker?:React.ReactNode}){
+ const l=(en:string,ta:string)=>lang==='ta'?ta:en
+ const roster=db.students.filter(s=>selected.some(e=>e.grade===s.grade))
+ const [busy,wait]=useState(false),[plan,review]=useState<ImportPlan>(),[notice,message]=useState('')
+ const [view,mode]=useState<'sample'|'draft'|'review'>(preview?'sample':'draft')
+ const ids=new Set(selected.map(e=>e.id))
+ const drafts=db.batches.filter(b=>b.status==='draft'&&ids.has(b.examId)).flatMap(b=>b.rows)
+ const draftView=reportRows(db,drafts)
+ const report=view==='review'?plan?.report:view==='draft'?draftView:preview
+ const matching=plan?.rows.filter(r=>drafts.some(d=>d.examId===r.examId&&d.studentId===r.studentId)).length
+ useEffect(()=>{if(preview){mode('sample');review(undefined);message('');}},[preview])
+ async function load(file?:File){
+  wait(true);message('');review(undefined)
+  try{
+   if(!file){
+    if(!selected.length)throw Error()
+    const bytes=await bulkTemplate(db,selected)
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([new Uint8Array(bytes)]))
+    a.download='School-Marks-All-Classes.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+    return
+   }
+   mode('review')
+   if(file.size>5000000)throw Error('Maximum 5 MB')
+   const p=await readBulk(db,selected,await file.arrayBuffer())
+   if(p.errors.length){message(p.errors.slice(0,8).join(' · '));return}
+   if(p.sample){onPreview?.(p.report);mode('sample');return}
+   review(p)
+  }catch{message(l('Check the Excel workbook (.xlsx up to 5 MB).','எக்செல் கோப்பைச் சரிபார்க்கவும் (5 MB வரை).'))}
+  finally{wait(false)}
+ }
+ return <section className="panel intake bulk-import">
+  <div className="panel-heading"><h2>{l('Upload marks workbook','மதிப்பெண் பதிவேற்றம்')} · {t.allClasses}</h2>
+   <span className="status-pill">{selected.length} {l('classes','வகுப்புகள்')} · {roster.length} {l('enrolled','மாணவர்கள்')}</span>
+  </div>
+  <p>{l('One workbook, one tab per class. Include all sections. Check the marks below before saving drafts.','ஒரே கோப்பில் வகுப்புக்கு ஒரு தாள். அனைத்துப் பிரிவுகளையும் சேர்க்கலாம். சேமிக்கும் முன் மதிப்பெண்களைச் சரிபார்க்கவும்.')}</p>
+  <div className="filter-row">
+   {classPicker}
+   <label>{l('Import section','பதிவேற்றப் பிரிவு')}<input disabled value={l('All sections','அனைத்து பிரிவுகள்')} readOnly/></label>
+   <label className="upload-label">{busy?'…':l('Bulk import Excel','மொத்த எக்செல் பதிவேற்றம்')}<input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f)}}/></label>
+   {selected.length>0?<button className="secondary-button" disabled={busy} onClick={()=>void load()}>{l('Download bulk template','மொத்த மாதிரி கோப்பு')}</button>:<Link to="/admin/assessments">{l('Create class assessments for real marks','வகுப்புத் தேர்வுகளை உருவாக்கவும்')}</Link>}
+  </div>
+  {notice&&<p role="alert">{notice}</p>}
+  <div className="contact-actions">
+   {preview&&view!=='sample'&&<button className="secondary-button" onClick={()=>mode('sample')}>{l('Sample marks','மாதிரி மதிப்பெண்கள்')}</button>}
+   {!preview&&!!db.sampleMarks?.length&&<button className="secondary-button" onClick={()=>onPreview?.(savedSample(db))}>{l('Show stored sample','மாதிரியைக் காட்டு')}</button>}
+   {drafts.length>0&&<button className="secondary-button" onClick={()=>mode('draft')}>{l('Saved drafts','சேமித்த வரைவுகள்')} ({drafts.length})</button>}
+   {plan&&view!=='review'&&<button className="secondary-button" onClick={()=>mode('review')}>{l('Review upload','பதிவேற்றத்தை சரிபார்')}</button>}
+   {view==='review'&&plan&&<button className="primary-button" disabled={busy||plan.source!==db} onClick={()=>{
+    if(matching&&!window.confirm(l('Replace matching draft rows?','ஏற்கெனவே உள்ள வரைவுகளை மாற்றவா?')))return
+    setDb(commitBulk(db,plan));review(undefined);mode('draft')
+   }}>{l('Save all drafts','அனைத்து வரைவுகளையும் சேமி')} ({plan.rows.length})</button>}
+   {view==='sample'&&preview&&<>
+    <Link to="/admin/analytics">{l('View sample report','மாதிரி அறிக்கையைப் பார்')} →</Link>
+    <button className="secondary-button" onClick={()=>onPreview?.(undefined)}>{l('Hide sample','மாதிரியை மறை')}</button>
+    {!!db.sampleMarks?.length&&<button className="text-button" onClick={()=>{
+     if(window.confirm(l('Delete the stored admin sample only?','சேமித்த மாதிரியை நீக்கவா?'))){setDb({...db,sampleMarks:[]});onPreview?.(undefined)}
+    }}>{l('Remove stored sample','மாதிரியை நீக்கு')}</button>}
+   </>}
+  </div>
+  {!!report?.length&&<SampleAnalytics key={view} report={report} lang={lang} t={t} mode={view}/>}
+ </section>
+}
