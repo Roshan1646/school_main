@@ -28,3 +28,17 @@ it('uses only phone and school password with a private family link',async()=>{
  expect(await screen.findByTestId('overall-score')).toBeVisible()
  expect(window.location.hash).toBe('')
 })
+
+it('offers a phone keyboard and accessible password visibility on the parent form in both languages',()=>{
+ render(<MemoryRouter initialEntries={['/login/parent']}><App/></MemoryRouter>)
+ const phone=screen.getByLabelText('Mobile number or login ID')
+ expect(phone).toHaveAttribute('inputmode','tel')
+ expect(phone).toHaveAttribute('autocomplete','username')
+ fireEvent.change(phone,{target:{value:'9999000000'}})
+ fireEvent.click(screen.getByText('தமிழ்'))
+ expect(phone).toHaveValue('9999000000')
+ const toggle=screen.getByRole('button',{pressed:false,name:'கடவுச்சொல்லைக் காட்டு'})
+ fireEvent.click(toggle)
+ expect(toggle).toHaveAttribute('aria-pressed','true')
+ expect(document.querySelector('#password')).toHaveAttribute('type','text')
+})
